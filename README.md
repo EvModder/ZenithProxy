@@ -24,6 +24,7 @@ This is [EvModder](https://github.com/EvModder)'s personal fork of [ZenithProxy]
 - **AutoEat:** Uses offhand/hotbar food in place and restores the previous item after eating.
 - **Totem disconnect:** Checks pops and inventory updates without the one-second delay.
 - **Health disconnect:** Non-priority health logouts pause repeat checks until recovery or fresh damage.
+- **AntiKick swing:** `antiKick idleAction swing` swings for an idle controlling player instead of kicking them.
 - **Visual range:** Suppresses leave notices caused by our own logout.
 - **Spectator inventory:** Live, read-only account inventory, default on (`spectator inventory off` to hide).
 - **Spectator cats:** Attached heads, bundled pose updates, tight idle fit; self-cats hidden by default.

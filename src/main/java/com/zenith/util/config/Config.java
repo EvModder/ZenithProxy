@@ -359,6 +359,13 @@ public final class Config {
                 public boolean enabled = false;
                 public int playerInactivityKickMins = 15;
                 public int minWalkDistance = 2;
+                public IdleAction idleAction = IdleAction.KICK;
+
+                public enum IdleAction {
+                    KICK,
+                    // A swing resets 2b2t's idle timer without moving the player's client.
+                    SWING
+                }
             }
 
             public static final class Chat {

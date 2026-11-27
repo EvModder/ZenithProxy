@@ -7,6 +7,7 @@ import com.zenith.command.api.CommandContext;
 import com.zenith.command.api.CommandUsage;
 import com.zenith.discord.Embed;
 import com.zenith.module.impl.AntiKick;
+import com.zenith.util.config.Config.Client.Extra.AntiKick.IdleAction;
 
 import static com.mojang.brigadier.arguments.IntegerArgumentType.getInteger;
 import static com.mojang.brigadier.arguments.IntegerArgumentType.integer;
@@ -23,15 +24,25 @@ public class AntiKickCommand extends Command {
             .category(CommandCategory.MODULE)
             .description("""
             AntiKick kicks players controlling the proxy client if they are inactive for a set amount of time.
-            
+
             Inactivity is defined as not moving, fishing, or swinging - which are what prevents 2b2t from kicking players.
+
+            `idleAction swing` swings for the inactive player instead of kicking them, which resets 2b2t's idle timer.
             """)
             .usageLines(
                 "on/off",
                 "playerInactivityKickMins <minutes>",
-                "minWalkDistance <blocks>"
+                "minWalkDistance <blocks>",
+                "idleAction <kick/swing>"
             )
             .build();
+    }
+
+    private int setIdleAction(final com.mojang.brigadier.context.CommandContext<CommandContext> c, final IdleAction action) {
+        CONFIG.client.extra.antiKick.idleAction = action;
+        c.getSource().getEmbed()
+            .title("Idle Action Set!");
+        return OK;
     }
 
     @Override
@@ -57,7 +68,10 @@ public class AntiKickCommand extends Command {
                           c.getSource().getEmbed()
                               .title("Min Walk Distance Set!");
                           return OK;
-                      })));
+                      })))
+            .then(literal("idleAction")
+                      .then(literal("kick").executes(c -> { return setIdleAction(c, IdleAction.KICK); }))
+                      .then(literal("swing").executes(c -> { return setIdleAction(c, IdleAction.SWING); })));
     }
 
     @Override
@@ -66,6 +80,7 @@ public class AntiKickCommand extends Command {
             .primaryColor()
             .addField("Enabled", toggleStrCaps(CONFIG.client.extra.antiKick.enabled), false)
             .addField("Player Inactivity Minutes", CONFIG.client.extra.antiKick.playerInactivityKickMins, false)
-            .addField("Min Walk Distance", CONFIG.client.extra.antiKick.minWalkDistance, false);
+            .addField("Min Walk Distance", CONFIG.client.extra.antiKick.minWalkDistance, false)
+            .addField("Idle Action", CONFIG.client.extra.antiKick.idleAction.name().toLowerCase(), false);
     }
 }

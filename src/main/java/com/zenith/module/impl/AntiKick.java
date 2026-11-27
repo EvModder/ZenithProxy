@@ -7,9 +7,12 @@ import com.zenith.event.module.ClientSwingEvent;
 import com.zenith.event.module.EntityFishHookSpawnEvent;
 import com.zenith.event.player.PlayerConnectedEvent;
 import com.zenith.module.api.Module;
+import com.zenith.network.server.ServerSession;
 import com.zenith.util.math.MathHelper;
 import com.zenith.util.timer.Timer;
 import com.zenith.util.timer.Timers;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundSwingPacket;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -57,17 +60,45 @@ public class AntiKick extends Module {
         reset();
     }
 
+    protected void kick(final ServerSession player) {
+        player.disconnect("[AntiKick] Kicked for inactivity");
+    }
+
+    protected void sendSwing() {
+        sendClientPacketAsync(new ServerboundSwingPacket(Hand.MAIN_HAND));
+    }
+
+    private boolean walkedSince(final Instant cutoff, final Instant now) {
+        final var distance = MathHelper.manhattanDistance2d(lastPosX, lastPosZ, CACHE.getPlayerCache().getX(), CACHE.getPlayerCache().getZ());
+        if (distance >= CONFIG.client.extra.antiKick.minWalkDistance) {
+            lastPosX = CACHE.getPlayerCache().getX();
+            lastPosZ = CACHE.getPlayerCache().getZ();
+            lastPosTime = now;
+            return true;
+        }
+        return lastPosTime.isAfter(cutoff);
+    }
+
+    synchronized void checkInactivity(final ServerSession player, final Instant now) {
+        final var cutoff = now.minus(Duration.ofMinutes(CONFIG.client.extra.antiKick.playerInactivityKickMins));
+        // Walk is checked first because it also advances the walk checkpoint.
+        if (walkedSince(cutoff, now) || lastFishingTime.isAfter(cutoff) || lastSwingTime.isAfter(cutoff)) return;
+        switch (CONFIG.client.extra.antiKick.idleAction) {
+            case KICK -> kick(player);
+            case SWING -> {
+                lastSwingTime = now;
+                sendSwing();
+                info("Swung to reset the server idle timer for the inactive player");
+            }
+        }
+    }
+
     public void onClientTick(final ClientTickEvent event) {
         if (!timer.tick(10 * 1000)) return; // process event every 10 seconds
         if (!Proxy.getInstance().hasActivePlayer()) return;
-
-        final var fishBypass = bypassedKickWithFishing();
-        final var swingBypass = bypassedKickWithSwing();
-        final var walkBypass = bypassedKickWithWalk();
-        if (fishBypass || swingBypass || walkBypass) return;
         final var currentPlayer = Proxy.getInstance().getCurrentPlayer().get();
         if (currentPlayer == null) return;
-        currentPlayer.disconnect("[AntiKick] Kicked for inactivity");
+        checkInactivity(currentPlayer, Instant.now());
     }
 
     public void onEntityFishHookSpawnEvent(final EntityFishHookSpawnEvent event) {
@@ -77,31 +108,5 @@ public class AntiKick extends Module {
 
     public void onClientSwingEvent(final ClientSwingEvent event) {
         lastSwingTime = Instant.now();
-    }
-
-    private boolean bypassedKickWithFishing() {
-        return Instant.now()
-            .minus(Duration.ofMinutes(CONFIG.client.extra.antiKick.playerInactivityKickMins))
-            .isBefore(lastFishingTime);
-    }
-
-    private boolean bypassedKickWithSwing() {
-        return Instant.now()
-            .minus(Duration.ofMinutes(CONFIG.client.extra.antiKick.playerInactivityKickMins))
-            .isBefore(lastSwingTime);
-    }
-
-    private boolean bypassedKickWithWalk() {
-        final var distance = MathHelper.manhattanDistance2d(lastPosX, lastPosZ, CACHE.getPlayerCache().getX(), CACHE.getPlayerCache().getZ());
-        if (distance >= CONFIG.client.extra.antiKick.minWalkDistance) {
-            lastPosX = CACHE.getPlayerCache().getX();
-            lastPosZ = CACHE.getPlayerCache().getZ();
-            lastPosTime = Instant.now();
-            return true;
-        } else {
-            return Instant.now()
-                .minus(Duration.ofMinutes(CONFIG.client.extra.antiKick.playerInactivityKickMins))
-                .isBefore(lastPosTime);
-        }
     }
 }

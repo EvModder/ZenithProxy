@@ -1381,6 +1381,10 @@ AntiKick kicks players controlling the proxy client if they are inactive for a s
 
 Inactivity is defined as not moving, fishing, or swinging - which are what prevents 2b2t from kicking players.
 
+
+
+`idleAction swing` swings for the inactive player instead of kicking them, which resets 2b2t's idle timer.
+
 **Usage**
 
   ```antiKick on/off```
@@ -1388,6 +1392,8 @@ Inactivity is defined as not moving, fishing, or swinging - which are what preve
   ```antiKick playerInactivityKickMins <minutes>```
 
   ```antiKick minWalkDistance <blocks>```
+
+  ```antiKick idleAction <kick/swing>```
 
 
 ### antiLeak
