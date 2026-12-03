@@ -6,6 +6,7 @@ import com.zenith.command.api.Command;
 import com.zenith.command.api.CommandCategory;
 import com.zenith.command.api.CommandContext;
 import com.zenith.command.api.CommandUsage;
+import com.zenith.discord.NotificationEventListener;
 import com.zenith.module.impl.AutoReconnect;
 
 import static com.zenith.Globals.EXECUTOR;
@@ -34,6 +35,7 @@ public class ReconnectCommand extends Command {
                 MODULE.get(AutoReconnect.class).cancelAutoReconnect();
                 MODULE.get(AutoReconnect.class).scheduleAutoReconnect(2);
             });
+            if (NotificationEventListener.quietsManualConnections()) c.getSource().getEmbed().title("Reconnecting...");
         });
     }
 }

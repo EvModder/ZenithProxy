@@ -6,6 +6,7 @@ import com.zenith.command.api.Command;
 import com.zenith.command.api.CommandCategory;
 import com.zenith.command.api.CommandContext;
 import com.zenith.command.api.CommandUsage;
+import com.zenith.discord.NotificationEventListener;
 import com.zenith.module.impl.AutoReconnect;
 
 import static com.zenith.Globals.DISCORD_LOG;
@@ -44,7 +45,9 @@ public class DisconnectCommand extends Command {
                 try {
                     Proxy.getInstance().disconnect();
                     MODULE.get(AutoReconnect.class).cancelAutoReconnect();
-                    c.getSource().setNoOutput(true);
+                    // the disconnect notification is the usual reply, unless it is quiet
+                    if (NotificationEventListener.quietsManualConnections()) c.getSource().getEmbed().title("Disconnected");
+                    else c.getSource().setNoOutput(true);
                 } catch (final Exception e) {
                     DISCORD_LOG.error("Failed to disconnect", e);
                     c.getSource().getEmbed()

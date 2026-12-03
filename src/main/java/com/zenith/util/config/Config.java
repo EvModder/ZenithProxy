@@ -961,6 +961,9 @@ public final class Config {
         public boolean mentionRoleOnDeath = false;
         public boolean mentionRoleOnServerRestart = false;
         public boolean serverRestartNotifications = true;
+        // Quit/rejoin notifications for prio accounts: manual (commands, controller, proxy stop/start) and server restarts
+        public boolean prioManualConnectionNotifications = true;
+        public boolean prioRestartConnectionNotifications = true;
         public static final String DEFAULT_RESTART_COUNTDOWN_PATTERN =
             "(?i)^Server restarting in (?<remaining>\\d{1,5}) (?<unit>minutes?|seconds?)\\.{0,3}$";
         // Full-match server announcement pattern; named groups: remaining (integer), unit (minutes/seconds).

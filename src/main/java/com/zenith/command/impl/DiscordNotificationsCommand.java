@@ -27,6 +27,10 @@ public class DiscordNotificationsCommand extends Command {
             .category(CommandCategory.INFO)
             .description("""
             Configures various discord notifications regarding player and proxy connections, deaths, and more.
+
+            `prioConnections` controls quit and rejoin notifications for prio accounts (default on):
+            `manual` covers the connect, disconnect, and reconnect commands, a controller's login, and proxy stops and starts.
+            `serverRestart` covers server restart drops and kicks to queue, and the rejoin unless it takes over 15 minutes. Errors and kicks while rejoining are always announced.
             """)
             .usageLines(
                 "role set <roleId>",
@@ -38,6 +42,8 @@ public class DiscordNotificationsCommand extends Command {
                 "death mention on/off",
                 "serverRestart mention on/off",
                 "serverRestart on/off",
+                "prioConnections manual on/off",
+                "prioConnections serverRestart on/off",
                 "loginFailed mention on/off",
                 "clientConnect mention on/off",
                 "clientDisconnect mention on/off",
@@ -124,6 +130,19 @@ public class DiscordNotificationsCommand extends Command {
                     .title("Server Restart Mention " + toggleStrCaps(CONFIG.discord.mentionRoleOnServerRestart));
                 return OK;
             }))))
+            .then(literal("prioConnections")
+                .then(literal("manual").then(argument("toggle", toggle()).executes(c -> {
+                    CONFIG.discord.prioManualConnectionNotifications = getToggle(c, "toggle");
+                    c.getSource().getEmbed()
+                        .title("Prio Manual Connection Notifications " + toggleStrCaps(CONFIG.discord.prioManualConnectionNotifications));
+                    return OK;
+                })))
+                .then(literal("serverRestart").then(argument("toggle", toggle()).executes(c -> {
+                    CONFIG.discord.prioRestartConnectionNotifications = getToggle(c, "toggle");
+                    c.getSource().getEmbed()
+                        .title("Prio Restart Connection Notifications " + toggleStrCaps(CONFIG.discord.prioRestartConnectionNotifications));
+                    return OK;
+                }))))
             .then(literal("loginFailed").then(literal("mention").then(argument("toggle", toggle()).executes(c -> {
                 CONFIG.discord.mentionRoleOnLoginFailed = getToggle(c, "toggle");
                 c.getSource().getEmbed()
@@ -187,6 +206,8 @@ public class DiscordNotificationsCommand extends Command {
             .addField("Death Mention", toggleStr(CONFIG.discord.mentionRoleOnDeath))
             .addField("Server Restart Notifications", toggleStr(CONFIG.discord.serverRestartNotifications))
             .addField("Server Restart Mention", toggleStr(CONFIG.discord.mentionRoleOnServerRestart))
+            .addField("Prio Manual Connection Notifications", toggleStr(CONFIG.discord.prioManualConnectionNotifications))
+            .addField("Prio Restart Connection Notifications", toggleStr(CONFIG.discord.prioRestartConnectionNotifications))
             .addField("Login Failed Mention", toggleStr(CONFIG.discord.mentionRoleOnLoginFailed))
             .addField("Client Connect Mention", toggleStr(CONFIG.discord.mentionOnClientConnected))
             .addField("Client Disconnect Mention", toggleStr(CONFIG.discord.mentionOnClientDisconnected))

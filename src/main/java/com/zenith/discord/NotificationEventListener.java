@@ -37,6 +37,7 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -46,6 +47,7 @@ import static com.github.rfresh2.EventConsumer.of;
 import static com.zenith.Globals.*;
 import static com.zenith.command.impl.StatusCommand.getCoordinates;
 import static com.zenith.discord.DiscordBot.*;
+import static com.zenith.util.DisconnectMessages.*;
 import static com.zenith.util.math.MathHelper.formatDuration;
 import static java.util.Arrays.asList;
 import static java.util.Objects.nonNull;
@@ -62,6 +64,15 @@ public class NotificationEventListener {
         else sendEmbedMessage(embed);
     }, System::nanoTime);
     public static final NotificationEventListener INSTANCE = new NotificationEventListener();
+
+    // Why the account's last quit went unannounced; its rejoin then goes unannounced too.
+    enum QuietQuit { MANUAL, RESTART }
+    // The connect at launch is operator-initiated.
+    private volatile QuietQuit quietQuit = QuietQuit.MANUAL;
+    private volatile long quietQuitAt = System.currentTimeMillis();
+    static final long QUIET_RESTART_REJOIN_MILLIS = TimeUnit.MINUTES.toMillis(15);
+    // Disconnect command, reconnect command, and proxy shutdown/restart
+    private static final Set<String> MANUAL_DISCONNECT_REASONS = Set.of(MANUAL_DISCONNECT, SYSTEM_DISCONNECT, SERVER_CLOSING_MESSAGE);
 
     public void subscribeEvents() {
         EVENT_BUS.subscribe(
@@ -166,6 +177,36 @@ public class NotificationEventListener {
         sendEmbedMessage(embed);
     }
 
+    /** Prio accounts rejoin at once, so their manual quits and rejoins are not announced unless enabled. */
+    public static boolean quietsManualConnections() {
+        return !CONFIG.discord.prioManualConnectionNotifications && Proxy.getInstance().isPrio();
+    }
+
+    private static boolean quietsRestartConnections() {
+        return !CONFIG.discord.prioRestartConnectionNotifications && Proxy.getInstance().isPrio();
+    }
+
+    /** Called before a connect a user asked for (connect command, controller login). */
+    public void expectManualConnect() {
+        quietQuit = QuietQuit.MANUAL;
+        quietQuitAt = System.currentTimeMillis();
+    }
+
+    /** Records why the account quit; returns true when the quit goes unannounced. */
+    private boolean recordQuit(final QuietQuit reason) {
+        final boolean quiet = reason == QuietQuit.MANUAL ? quietsManualConnections()
+            : reason == QuietQuit.RESTART && quietsRestartConnections();
+        quietQuit = quiet ? reason : null;
+        quietQuitAt = System.currentTimeMillis();
+        return quiet;
+    }
+
+    static boolean isQuietRejoin(final QuietQuit quit, final long quitAt, final long now,
+                                 final boolean manualQuiet, final boolean restartQuiet) {
+        return quit == QuietQuit.MANUAL ? manualQuiet
+            : quit == QuietQuit.RESTART && restartQuiet && now - quitAt <= QUIET_RESTART_REJOIN_MILLIS;
+    }
+
     public void handleConnectEvent(ClientConnectEvent event) {
         // TODO: config option
         /*var embed = Embed.builder()
@@ -183,6 +224,9 @@ public class NotificationEventListener {
     }
 
     public void handlePlayerOnlineEvent(ClientOnlineEvent event) {
+        final QuietQuit quit = quietQuit;
+        quietQuit = null;
+        if (isQuietRejoin(quit, quietQuitAt, System.currentTimeMillis(), quietsManualConnections(), quietsRestartConnections())) return;
         var embedBuilder = Embed.builder()
             .title(CONFIG.authentication.username+" online")
             .successColor();
@@ -207,6 +251,11 @@ public class NotificationEventListener {
         var category = DisconnectReasonInfo.getDisconnectCategory(event.reason());
         if (!event.manualDisconnect() && restartNotificationsEnabled()) {
             restarts.disconnected(event.reason(), CONFIG.discord.restartDisconnectPattern);
+        }
+        if (recordQuit(MANUAL_DISCONNECT_REASONS.contains(event.reason()) ? QuietQuit.MANUAL
+            : restarts.isRestartDisconnect(event.reason(), CONFIG.discord.restartDisconnectPattern) ? QuietQuit.RESTART : null)) {
+            EXECUTOR.execute(this::updatePresence);
+            return;
         }
         var embed = Embed.builder()
             .title(CONFIG.authentication.username+" disconnected")
@@ -302,6 +351,10 @@ public class NotificationEventListener {
             .addField("Priority Queue", Queue.getQueueStatus().prio(), true);
 
         if(!event.wasOnline()) return; // TODO: config option
+        if (recordQuit(restarts.isRestartDue() ? QuietQuit.RESTART : null)) {
+            updatePresence();
+            return;
+        }
         if (event.wasOnline()) {
             embed
                 .addField("Info", "Kicked to queue", false)
@@ -739,7 +792,7 @@ public class NotificationEventListener {
     }
 
     public void handleRestartAnnouncement(String message) {
-        if (restartNotificationsEnabled()) restarts.countdown(message);
+        restarts.countdown(message, restartNotificationsEnabled());
     }
 
     private static boolean restartNotificationsEnabled() {

@@ -6,6 +6,7 @@ import com.zenith.command.api.Command;
 import com.zenith.command.api.CommandCategory;
 import com.zenith.command.api.CommandContext;
 import com.zenith.command.api.CommandUsage;
+import com.zenith.discord.NotificationEventListener;
 
 import static com.zenith.Globals.EXECUTOR;
 
@@ -29,8 +30,11 @@ public class ConnectCommand extends Command {
                 c.getSource().getEmbed()
                         .title("Already Connected!");
             } else {
+                NotificationEventListener.INSTANCE.expectManualConnect();
                 EXECUTOR.execute(Proxy.getInstance()::connectAndCatchExceptions);
-                c.getSource().setNoOutput(true);
+                // the online notification is the usual reply, unless it is quiet
+                if (NotificationEventListener.quietsManualConnections()) c.getSource().getEmbed().title("Connecting...");
+                else c.getSource().setNoOutput(true);
             }
         });
     }

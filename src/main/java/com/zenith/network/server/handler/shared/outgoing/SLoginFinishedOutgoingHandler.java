@@ -1,6 +1,7 @@
 package com.zenith.network.server.handler.shared.outgoing;
 
 import com.zenith.Proxy;
+import com.zenith.discord.NotificationEventListener;
 import com.zenith.event.player.BlacklistedPlayerConnectedEvent;
 import com.zenith.event.player.NonWhitelistedPlayerConnectedEvent;
 import com.zenith.feature.api.sessionserver.SessionServerApi;
@@ -139,6 +140,7 @@ public class SLoginFinishedOutgoingHandler implements PacketHandler<ClientboundL
                 if (CONFIG.client.extra.autoConnectOnLogin && authState != AuthorizationState.SPECTATOR) {
                     try {
                         SERVER_LOG.info("Auto connecting client on player login...");
+                        NotificationEventListener.INSTANCE.expectManualConnect();
                         Proxy.getInstance().connect();
                     } catch (final Throwable e) {
                         SERVER_LOG.info("Failed `autoConnectOnLogin` client connect", e);

@@ -952,6 +952,14 @@ On a home PC you would need both disable any firewall and configure port forward
 
 Configures various discord notifications regarding player and proxy connections, deaths, and more.
 
+
+
+`prioConnections` controls quit and rejoin notifications for prio accounts (default on):
+
+`manual` covers the connect, disconnect, and reconnect commands, a controller's login, and proxy stops and starts.
+
+`serverRestart` covers server restart drops and kicks to queue, and the rejoin unless it takes over 15 minutes. Errors and kicks while rejoining are always announced.
+
 **Aliases:** `alerts` / `notifications`
 
 **Usage**
@@ -973,6 +981,10 @@ Configures various discord notifications regarding player and proxy connections,
   ```discordNotifications serverRestart mention on/off```
 
   ```discordNotifications serverRestart on/off```
+
+  ```discordNotifications prioConnections manual on/off```
+
+  ```discordNotifications prioConnections serverRestart on/off```
 
   ```discordNotifications loginFailed mention on/off```
 

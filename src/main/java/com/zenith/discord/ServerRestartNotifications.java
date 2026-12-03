@@ -31,6 +31,8 @@ final class ServerRestartNotifications {
     private long lastFailureLog;
     private String patternSource;
     private Pattern countdownPattern;
+    // This proxy's own view of the announced deadline; the state file only orders notices across proxies.
+    private volatile long announcedDeadline;
 
     ServerRestartNotifications(Supplier<Path> stateFile, Supplier<String> countdownExpression,
                                Function<Embed, CompletableFuture<?>> send, LongSupplier clock) {
@@ -52,7 +54,7 @@ final class ServerRestartNotifications {
         return parent.resolve(channelId + "-" + serverId + ".state");
     }
 
-    void countdown(String message) {
+    void countdown(String message, boolean notify) {
         var pattern = countdownPattern();
         if (pattern == null || message.length() > 4096) return;
         var matcher = pattern.matcher(message.trim());
@@ -66,7 +68,8 @@ final class ServerRestartNotifications {
             if (unit.equals("minute") || unit.equals("minutes")) remaining *= 60;
             else if (!unit.equals("second") && !unit.equals("seconds")) return;
             if (remaining > 3600) return;
-            attempt(remaining, message);
+            announcedDeadline = clock.getAsLong() + remaining * 1000;
+            if (notify) attempt(remaining, message);
         } catch (NumberFormatException ignored) {
             // Ignore malformed server input, including values too large for a long.
         } catch (IllegalArgumentException e) {
@@ -92,13 +95,24 @@ final class ServerRestartNotifications {
         attempt(-1, "Restart underway.");
     }
 
-    void disconnected(String reason, String expression) {
-        if (expression == null || expression.isBlank() || reason.length() > 4096) return;
+    /** Whether an announced restart is due: from 30 s before its deadline to 5 min after. */
+    boolean isRestartDue() {
+        long deadline = announcedDeadline, now = clock.getAsLong();
+        return deadline != 0 && now >= deadline - 30_000 && now <= deadline + 300_000;
+    }
+
+    boolean isRestartDisconnect(String reason, String expression) {
+        if (expression == null || expression.isBlank() || reason.length() > 4096) return false;
         try {
-            if (Pattern.compile(expression).matcher(reason.trim()).matches()) restarted();
+            return Pattern.compile(expression).matcher(reason.trim()).matches();
         } catch (IllegalArgumentException e) {
             logFailure(new IllegalArgumentException("Invalid restart disconnect pattern"));
+            return false;
         }
+    }
+
+    void disconnected(String reason, String expression) {
+        if (isRestartDisconnect(reason, expression)) restarted();
     }
 
     private void attempt(long remaining, String message) {
