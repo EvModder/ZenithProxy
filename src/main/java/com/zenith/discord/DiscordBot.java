@@ -521,7 +521,8 @@ public class DiscordBot {
         var label = "Account: " + account;
         var footer = embed.footer();
         if (footer != null && (footer.text().equals(label) || footer.text().startsWith(label + " | "))) return;
-        embed.footer(footer == null || footer.text().isBlank() ? label : label + " | " + footer.text(),
+        // Relay embeds use a zero-width space as footer text so the footer can carry an icon.
+        embed.footer(footer == null || footer.text().replace("\u200b", "").isBlank() ? label : label + " | " + footer.text(),
             footer == null ? null : footer.iconUrl());
     }
 

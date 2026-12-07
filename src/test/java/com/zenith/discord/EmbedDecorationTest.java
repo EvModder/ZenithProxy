@@ -23,6 +23,14 @@ class EmbedDecorationTest {
     }
 
     @Test
+    void replacesZeroWidthFooterTextButKeepsItsIcon() {
+        var embed = Embed.builder().footer("\u200b", "https://example.com/head.png");
+        DiscordBot.addAccountFooter(embed, "Alice");
+        assertEquals("Account: Alice", embed.footer().text());
+        assertEquals("https://example.com/head.png", embed.footer().iconUrl());
+    }
+
+    @Test
     void omitsLabelWhenTitleNamesTheAccount() {
         var embed = Embed.builder().title("Sam disconnected");
         DiscordBot.addAccountFooter(embed, "Sam");
