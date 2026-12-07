@@ -270,6 +270,14 @@ Discord message replies will be sent as whispers in-game.
 
 
 
+The relay uses the main channel unless `channel` sets a separate one. In the main channel, replies to relayed chat are sent as whispers and all other messages are handled as commands (use `say` to chat in-game).
+
+
+
+`whispers whilePlayerConnected off` stops relaying whispers while a player controls the proxy.
+
+
+
 Ignore regex will filter out messages, see here for help writing regex: https://regex101.com/ (Java flavor)
 
 **Usage**
@@ -281,6 +289,8 @@ Ignore regex will filter out messages, see here for help writing regex: https://
   ```chatRelay connectionMessages on/off```
 
   ```chatRelay whispers on/off```
+
+  ```chatRelay whispers whilePlayerConnected on/off```
 
   ```chatRelay publicChat on/off```
 

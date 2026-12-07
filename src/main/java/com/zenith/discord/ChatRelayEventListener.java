@@ -83,6 +83,7 @@ public class ChatRelayEventListener {
                         }
                     }
                     if (!pm) {
+                        DISCORD_LOG.info("Sending Discord reply from {} as a whisper to {}", event.event().getAuthor().getName(), sender);
                         Proxy.getInstance().getClient().sendAsync(ChatUtil.getWhisperChatPacket(sender, event.message()));
                     }
                 }
@@ -97,6 +98,11 @@ public class ChatRelayEventListener {
             }
         }
         DISCORD.lastRelayMessage = Optional.of(Instant.now());
+    }
+
+    // Relayed whispers and public chats are the embeds a reply can answer with a whisper.
+    static boolean isReplyableRelayColor(@Nullable final Color color) {
+        return color != null && (color.equals(Color.MAGENTA) || color.equals(Color.BLACK));
     }
 
     String extractRelayEmbedSenderUsername(@Nullable final Color color, final String msgContent) {
@@ -116,8 +122,9 @@ public class ChatRelayEventListener {
 
     void handleWhisperChatEvent(WhisperChatEvent event) {
         if (!CONFIG.discord.chatRelay.whispers) return;
-        if (!CONFIG.discord.chatRelay.enable || CONFIG.discord.chatRelay.channelId.isEmpty()) return;
+        if (!CONFIG.discord.chatRelay.enable) return;
         if (CONFIG.discord.chatRelay.ignoreQueue && Proxy.getInstance().isInQueue()) return;
+        if (!CONFIG.discord.chatRelay.whispersWhilePlayerConnected && Proxy.getInstance().hasActivePlayer()) return;
         try {
             String message = ComponentSerializer.serializePlain(event.component());
             if (ignoreRegexFilter(message)) return;
@@ -154,7 +161,7 @@ public class ChatRelayEventListener {
 
     void handleSystemChatEvent(SystemChatEvent event) {
         if (!CONFIG.discord.chatRelay.serverMessages) return;
-        if (!CONFIG.discord.chatRelay.enable || CONFIG.discord.chatRelay.channelId.isEmpty()) return;
+        if (!CONFIG.discord.chatRelay.enable) return;
         if (CONFIG.discord.chatRelay.ignoreQueue && Proxy.getInstance().isInQueue()) return;
         try {
             String message = event.message();
@@ -172,7 +179,7 @@ public class ChatRelayEventListener {
 
     void handlePublicChatEvent(PublicChatEvent event) {
         if (!CONFIG.discord.chatRelay.publicChats) return;
-        if (!CONFIG.discord.chatRelay.enable || CONFIG.discord.chatRelay.channelId.isEmpty()) return;
+        if (!CONFIG.discord.chatRelay.enable) return;
         if (CONFIG.discord.chatRelay.ignoreQueue && Proxy.getInstance().isInQueue()) return;
         try {
             String message = event.message();
@@ -220,7 +227,7 @@ public class ChatRelayEventListener {
 
     void handleDeathMessageChatEvent(DeathMessageChatEvent event) {
         if (!CONFIG.discord.chatRelay.deathMessages) return;
-        if (!CONFIG.discord.chatRelay.enable || CONFIG.discord.chatRelay.channelId.isEmpty()) return;
+        if (!CONFIG.discord.chatRelay.enable) return;
         if (CONFIG.discord.chatRelay.ignoreQueue && Proxy.getInstance().isInQueue()) return;
         try {
             String message = event.message();
@@ -248,7 +255,7 @@ public class ChatRelayEventListener {
     }
 
     void handleServerPlayerConnectedEvent(ServerPlayerConnectedEvent event) {
-        if (!CONFIG.discord.chatRelay.enable || !CONFIG.discord.chatRelay.connectionMessages || CONFIG.discord.chatRelay.channelId.isEmpty()) return;
+        if (!CONFIG.discord.chatRelay.enable || !CONFIG.discord.chatRelay.connectionMessages) return;
         if (!Proxy.getInstance().isOnlineForAtLeastDuration(Duration.ofSeconds(3))) return;
         if (CONFIG.discord.chatRelay.ignoreQueue && Proxy.getInstance().isInQueue()) return;
         sendRelayEmbedMessage(Embed.builder()
@@ -258,7 +265,7 @@ public class ChatRelayEventListener {
     }
 
     void handleServerPlayerDisconnectedEvent(ServerPlayerDisconnectedEvent event) {
-        if (!CONFIG.discord.chatRelay.enable || !CONFIG.discord.chatRelay.connectionMessages || CONFIG.discord.chatRelay.channelId.isEmpty()) return;
+        if (!CONFIG.discord.chatRelay.enable || !CONFIG.discord.chatRelay.connectionMessages) return;
         if (!Proxy.getInstance().isOnlineForAtLeastDuration(Duration.ofSeconds(3))) return;
         if (CONFIG.discord.chatRelay.ignoreQueue && Proxy.getInstance().isInQueue()) return;
         sendRelayEmbedMessage(Embed.builder()

@@ -23,6 +23,7 @@ import net.dv8tion.jda.api.components.buttons.Button;
 import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.entities.ISnowflake;
 import net.dv8tion.jda.api.entities.Icon;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.events.StatusChangeEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
@@ -146,12 +147,13 @@ public class DiscordBot {
         return jda.getStatus();
     }
 
+    /** The relay posts to the main channel unless a separate relay channel is set. */
+    public static String relayChannelId() {
+        return CONFIG.discord.chatRelay.channelId.isEmpty() ? CONFIG.discord.channelId : CONFIG.discord.chatRelay.channelId;
+    }
+
     private void initializeJda() {
         if (CONFIG.discord.channelId.isEmpty()) throw new RuntimeException("Discord bot is enabled but channel id is not set");
-        if (CONFIG.discord.chatRelay.enable) {
-            if (CONFIG.discord.chatRelay.channelId.isEmpty()) throw new RuntimeException("Discord chat relay is enabled and channel id is not set");
-            if (CONFIG.discord.channelId.equals(CONFIG.discord.chatRelay.channelId)) throw new RuntimeException("Discord channel id and chat relay channel id cannot be the same");
-        }
         if (CONFIG.discord.accountOwnerRoleId.isEmpty()) throw new RuntimeException("Discord account owner role id is not set");
         try {
             Long.parseUnsignedLong(CONFIG.discord.accountOwnerRoleId);
@@ -182,9 +184,24 @@ public class DiscordBot {
             "Discord channel not found with ID: " + CONFIG.discord.channelId);
         if (CONFIG.discord.chatRelay.enable) {
             this.relayChannel = Objects.requireNonNull(
-                jda.getChannelById(TextChannel.class, CONFIG.discord.chatRelay.channelId),
-                "Discord relay channel not found with ID: " + CONFIG.discord.chatRelay.channelId);
+                jda.getChannelById(TextChannel.class, relayChannelId()),
+                "Discord relay channel not found with ID: " + relayChannelId());
         }
+    }
+
+    static boolean isRelayInput(final String channelId, final boolean prefixed, final boolean replyToRelayedChat) {
+        if (!CONFIG.discord.chatRelay.enable || !channelId.equals(relayChannelId())) return false;
+        // A relay channel shared with the main channel takes only replies to relayed chat (sent back as whispers);
+        // everything else, prefixed replies included, is handled as a command.
+        return !channelId.equals(CONFIG.discord.channelId) || (replyToRelayedChat && !prefixed);
+    }
+
+    private boolean isReplyToRelayedChat(final Message message) {
+        final Message referenced = message.getReferencedMessage();
+        return referenced != null
+            && referenced.getAuthor().getIdLong() == jda.getSelfUser().getIdLong()
+            && !referenced.getEmbeds().isEmpty()
+            && ChatRelayEventListener.isReplyableRelayColor(referenced.getEmbeds().getFirst().getColor());
     }
 
     private void onMessageReceived(MessageReceivedEvent event) {
@@ -199,16 +216,16 @@ public class DiscordBot {
                 return;
             }
         }
-        if (CONFIG.discord.chatRelay.enable
-            && !CONFIG.discord.chatRelay.channelId.isEmpty()
-            && event.getMessage().getChannelId().equals(CONFIG.discord.chatRelay.channelId)
-            && !author.getId().equals(jda.getSelfUser().getId())) {
+        final String channelId = event.getMessage().getChannelId();
+        final String message = event.getMessage().getContentRaw();
+        final boolean prefixed = message.startsWith(CONFIG.discord.prefix);
+        final boolean replyToRelayedChat = isReplyToRelayedChat(event.getMessage());
+        if (isRelayInput(channelId, prefixed, replyToRelayedChat)) {
             EVENT_BUS.postAsync(new DiscordRelayChannelMessageReceivedEvent(event));
             return;
         }
-        if (!event.getMessage().getChannelId().equals(CONFIG.discord.channelId)) return;
-        final String message = event.getMessage().getContentRaw();
-        if (!message.startsWith(CONFIG.discord.prefix)) return;
+        if (!channelId.equals(CONFIG.discord.channelId)) return;
+        if (!prefixed) return;
         EVENT_BUS.postAsync(new DiscordMainChannelCommandReceivedEvent(event));
     }
 

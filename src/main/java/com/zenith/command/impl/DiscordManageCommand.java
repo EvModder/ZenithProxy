@@ -3,6 +3,7 @@ package com.zenith.command.impl;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.zenith.Globals;
 import com.zenith.command.api.*;
+import com.zenith.discord.DiscordBot;
 import com.zenith.discord.Embed;
 import com.zenith.util.MentionUtil;
 import net.dv8tion.jda.api.JDABuilder;
@@ -83,12 +84,6 @@ public class DiscordManageCommand extends Command {
                         .description("The channel ID provided is invalid");
                     return OK;
                 }
-                if (channelId.equals(CONFIG.discord.chatRelay.channelId)) {
-                    c.getSource().getEmbed()
-                        .title("Invalid Channel ID")
-                        .description("Cannot use the same channel ID for both the relay and main channel");
-                    return OK;
-                }
                 CONFIG.discord.channelId = channelId;
                 c.getSource().getEmbed()
                     .title("Channel set!")
@@ -108,12 +103,6 @@ public class DiscordManageCommand extends Command {
                     c.getSource().getEmbed()
                         .title("Invalid Channel ID")
                         .description("The channel ID provided is invalid");
-                    return OK;
-                }
-                if (channelId.equals(CONFIG.discord.channelId)) {
-                    c.getSource().getEmbed()
-                        .title("Invalid Channel ID")
-                        .description("Cannot use the same channel ID for both the relay and main channel");
                     return OK;
                 }
                 CONFIG.discord.chatRelay.channelId = channelId;
@@ -233,7 +222,7 @@ public class DiscordManageCommand extends Command {
             .addField("Discord Bot", toggleStr(CONFIG.discord.enable) + " (" + DISCORD.getJdaStatus() + ")")
             .addField("Relay", toggleStr(CONFIG.discord.chatRelay.enable))
             .addField("Channel ID", getChannelMention(CONFIG.discord.channelId))
-            .addField("Relay Channel ID", getChannelMention(CONFIG.discord.chatRelay.channelId))
+            .addField("Relay Channel ID", getChannelMention(DiscordBot.relayChannelId()))
             .addField("Manager Role ID", getRoleMention(CONFIG.discord.accountOwnerRoleId))
             .addField("Manage Profile Image", toggleStr(CONFIG.discord.manageProfileImage))
             .addField("Manage Nickname", toggleStr(CONFIG.discord.manageNickname))

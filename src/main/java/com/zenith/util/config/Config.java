@@ -1001,6 +1001,7 @@ public final class Config {
             public boolean connectionMessages = false;
             public boolean publicChats = true;
             public boolean whispers = true;
+            public boolean whispersWhilePlayerConnected = true;
             public boolean serverMessages = true;
             public boolean deathMessages = true;
             public boolean sendMessages = true;

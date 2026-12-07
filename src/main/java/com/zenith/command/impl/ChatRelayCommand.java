@@ -2,6 +2,7 @@ package com.zenith.command.impl;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.zenith.command.api.*;
+import com.zenith.discord.DiscordBot;
 import com.zenith.discord.Embed;
 import com.zenith.util.MentionUtil;
 
@@ -36,6 +37,10 @@ public class ChatRelayCommand extends Command {
             Messages typed in the ChatRelay discord channel will be sent as chat messages in-game
             Discord message replies will be sent as whispers in-game.
 
+            The relay uses the main channel unless `channel` sets a separate one. In the main channel, replies to relayed chat are sent as whispers and all other messages are handled as commands (use `say` to chat in-game).
+
+            `whispers whilePlayerConnected off` stops relaying whispers while a player controls the proxy.
+
             Ignore regex will filter out messages, see here for help writing regex: https://regex101.com/ (Java flavor)
             """)
             .usageLines(
@@ -43,6 +48,7 @@ public class ChatRelayCommand extends Command {
                 "channel <channelId>",
                 "connectionMessages on/off",
                 "whispers on/off",
+                "whispers whilePlayerConnected on/off",
                 "publicChat on/off",
                 "deathMessages on/off",
                 "serverMessages on/off",
@@ -65,14 +71,6 @@ public class ChatRelayCommand extends Command {
             .requires(c -> Command.validateCommandSource(c, asList(CommandSources.DISCORD, CommandSources.TERMINAL)))
             .then(argument("toggle", toggle()).executes(c -> {
                 CONFIG.discord.chatRelay.enable = getToggle(c, "toggle");
-                if (CONFIG.discord.chatRelay.enable && CONFIG.discord.chatRelay.channelId.isEmpty()) {
-                    c.getSource().getEmbed()
-                        .title("Error")
-                        .description("Chat Relay channel must be set: `chatRelay channel <channelId>`")
-                        .errorColor();
-                    CONFIG.discord.chatRelay.enable = false;
-                    return OK;
-                }
                 EXECUTOR.execute(this::restartDiscordBot);
                 c.getSource().getEmbed()
                     .title("Chat Relay " + toggleStrCaps(CONFIG.discord.chatRelay.enable));
@@ -89,13 +87,6 @@ public class ChatRelayCommand extends Command {
                     c.getSource().getEmbed()
                         .title("Invalid Channel ID")
                         .description("The channel ID provided is invalid")
-                        .errorColor();
-                    return OK;
-                }
-                if (channelId.equals(CONFIG.discord.channelId)) {
-                    c.getSource().getEmbed()
-                        .title("Invalid Channel ID")
-                        .description("Cannot use the same channel ID for both the relay and main channel")
                         .errorColor();
                     return OK;
                 }
@@ -119,7 +110,12 @@ public class ChatRelayCommand extends Command {
                     CONFIG.discord.chatRelay.whispers = getToggle(c, "toggle");
                     c.getSource().getEmbed()
                         .title("Whispers " + toggleStrCaps(CONFIG.discord.chatRelay.whispers));
-                })))
+                }))
+                .then(literal("whilePlayerConnected").then(argument("toggle", toggle()).executes(c -> {
+                    CONFIG.discord.chatRelay.whispersWhilePlayerConnected = getToggle(c, "toggle");
+                    c.getSource().getEmbed()
+                        .title("Whispers While Player Connected " + toggleStrCaps(CONFIG.discord.chatRelay.whispersWhilePlayerConnected));
+                }))))
             .then(literal("publicChat")
                 .then(argument("toggle", toggle()).executes(c -> {
                     CONFIG.discord.chatRelay.publicChats = getToggle(c, "toggle");
@@ -228,10 +224,11 @@ public class ChatRelayCommand extends Command {
         if (!c.getData().containsKey("noDefaultEmbed")) {
             c.getEmbed()
                 .addField("Chat Relay", toggleStr(CONFIG.discord.chatRelay.enable))
-                .addField("Channel", getChannelMention(CONFIG.discord.chatRelay.channelId))
+                .addField("Channel", getChannelMention(DiscordBot.relayChannelId()))
                 .addField("Connection Messages", toggleStr(CONFIG.discord.chatRelay.connectionMessages))
                 .addField("Public Chats", toggleStr(CONFIG.discord.chatRelay.publicChats))
                 .addField("Whispers", toggleStr(CONFIG.discord.chatRelay.whispers))
+                .addField("Whispers While Player Connected", toggleStr(CONFIG.discord.chatRelay.whispersWhilePlayerConnected))
                 .addField("Death Messages", toggleStr(CONFIG.discord.chatRelay.deathMessages))
                 .addField("Server Messages", toggleStr(CONFIG.discord.chatRelay.serverMessages))
                 .addField("Whisper Mentions", toggleStr(CONFIG.discord.chatRelay.mentionRoleOnWhisper))
