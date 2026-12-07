@@ -532,9 +532,10 @@ public class DiscordBot {
 
     static void addAccountFooter(Embed embed, String account) {
         if (account == null || account.isBlank()) return;
-        // The title already identifies the account
-        if (embed.title() != null && Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(account) + "(?![A-Za-z0-9_])",
-            Pattern.CASE_INSENSITIVE).matcher(embed.title()).find()) return;
+        // The title or author line already identifies the account
+        var accountName = Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(account) + "(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE);
+        if (embed.title() != null && accountName.matcher(embed.title()).find()) return;
+        if (embed.author() != null && accountName.matcher(embed.author().name()).find()) return;
         var label = "Account: " + account;
         var footer = embed.footer();
         if (footer != null && (footer.text().equals(label) || footer.text().startsWith(label + " | "))) return;

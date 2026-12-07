@@ -41,6 +41,13 @@ class EmbedDecorationTest {
     }
 
     @Test
+    void omitsLabelWhenAuthorLineNamesTheAccount() {
+        var embed = Embed.builder().author(new Embed.Author("Bob → Alice", null, null));
+        DiscordBot.addAccountFooter(embed, "Alice");
+        assertNull(embed.footer());
+    }
+
+    @Test
     void labelsWhenTitleOnlyContainsTheAccountAsPartOfAnotherName() {
         var embed = Embed.builder().title("Samuel disconnected");
         DiscordBot.addAccountFooter(embed, "Sam");

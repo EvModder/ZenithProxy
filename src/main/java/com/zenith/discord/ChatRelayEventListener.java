@@ -66,11 +66,14 @@ public class ChatRelayEventListener {
                 // abort if reply is not to a message sent by us
                 if (DISCORD.jda().getSelfUser().getIdLong() != messageData.getAuthor().getIdLong()) return;
                 final MessageEmbed embed = messageData.getEmbeds().getFirst();
+                // proxies sharing a bot all receive the reply: only the account that relayed the message answers it
+                if (!isOwnRelayEmbed(embed.getAuthor() == null ? null : embed.getAuthor().getName(),
+                    embed.getFooter() == null ? null : embed.getFooter().getText(), CONFIG.authentication.username)) return;
                 if (embed.getColor() != null && embed.getColor().getRGB() == PRIVATE_MESSAGE_EMBED_COLOR.getRGB()) {
                     // replying to private message
                     sendPrivateMessage(event.message(), event.event());
                 } else {
-                    final String sender = extractRelayEmbedSenderUsername(embed.getColor(), embed.getDescription());
+                    final String sender = extractRelayEmbedSenderUsername(embed);
                     boolean pm = false;
                     var connections = Proxy.getInstance().getActiveConnections().getArray();
                     for (int i = 0; i < connections.length; i++) {
@@ -105,10 +108,35 @@ public class ChatRelayEventListener {
         return color != null && (color.equals(Color.MAGENTA) || color.equals(Color.BLACK));
     }
 
-    String extractRelayEmbedSenderUsername(@Nullable final Color color, final String msgContent) {
+    private static final String WHISPER_ARROW = " → ";
+
+    static String whisperAuthorLine(final String sender, final String receiver) {
+        return sender + WHISPER_ARROW + receiver;
+    }
+
+    // An embed names its account in a whisper author line or an "Account: <name>" footer; embeds naming neither are treated as ours.
+    static boolean isOwnRelayEmbed(@Nullable final String authorLine, @Nullable final String footer, final String account) {
+        if (authorLine != null && authorLine.contains(WHISPER_ARROW))
+            return Arrays.stream(authorLine.split(WHISPER_ARROW)).anyMatch(account::equalsIgnoreCase);
+        if (footer != null && footer.startsWith("Account: "))
+            return footer.equals("Account: " + account) || footer.startsWith("Account: " + account + " | ");
+        return true;
+    }
+
+    // The reply target is the other party: the sender of an incoming whisper, the receiver of an outgoing one.
+    static String whisperReplyTarget(final String authorLine, final String self) {
+        final String[] names = authorLine.split(WHISPER_ARROW, 2);
+        return names[0].equalsIgnoreCase(self) && names.length > 1 ? names[1] : names[0];
+    }
+
+    String extractRelayEmbedSenderUsername(final MessageEmbed embed) {
+        final Color color = embed.getColor();
+        final String msgContent = embed.getDescription();
         final String sender;
-        if (color != null && color.equals(Color.MAGENTA)) {
-            // extract whisper sender
+        if (color != null && color.equals(Color.MAGENTA) && embed.getAuthor() != null) {
+            sender = whisperReplyTarget(embed.getAuthor().getName(), CACHE.getProfileCache().getProfile().getName());
+        } else if (color != null && color.equals(Color.MAGENTA)) {
+            // whisper relayed before the author-line format
             sender = msgContent.split("\\*\\*")[1].replace("\\", "");
         } else if (color != null && color.equals(Color.BLACK)) {
             // extract public chat sender
@@ -138,16 +166,11 @@ public class ChatRelayEventListener {
                     }
                 }
             }
-            message = escape(message);
-            message = message.replace(escape(event.sender().getName()), "**" + escape(event.sender().getName()) + "**");
-            if (!event.sender().getName().equals(event.receiver().getName())) {
-                message = message.replace(escape(event.receiver().getName()), "**" + escape(event.receiver().getName()) + "**");
-            }
             UUID senderUUID = event.sender().getProfileId();
             final String avatarURL = Proxy.getInstance().getPlayerHeadURL(senderUUID).toString();
             var embed = Embed.builder()
-                .description(message)
-                .footer("\u200b", avatarURL)
+                .author(new Embed.Author(whisperAuthorLine(event.sender().getName(), event.receiver().getName()), null, avatarURL))
+                .description(escape(event.message()))
                 .color(Color.MAGENTA);
             if (ping.isEmpty()) {
                 sendRelayEmbedMessage(embed);
