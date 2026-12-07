@@ -15,7 +15,9 @@ import com.zenith.feature.deathmessages.DeathMessageParseResult;
 import com.zenith.feature.deathmessages.KillerType;
 import com.zenith.util.ChatUtil;
 import com.zenith.util.ComponentSerializer;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.utils.Color;
 import org.geysermc.mcprotocollib.protocol.data.game.PlayerListEntry;
@@ -27,7 +29,10 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import static com.github.rfresh2.EventConsumer.of;
@@ -51,6 +56,34 @@ public class ChatRelayEventListener {
             of(ServerPlayerConnectedEvent.class, this::handleServerPlayerConnectedEvent),
             of(ServerPlayerDisconnectedEvent.class, this::handleServerPlayerDisconnectedEvent)
         );
+    }
+
+    // A whisper sent for a Discord reply, waiting for the server to echo it
+    record PendingReply(String target, String text, Message discordMessage) { }
+    private final Queue<PendingReply> pendingReplies = new ConcurrentLinkedQueue<>();
+    private static final long REPLY_ECHO_TIMEOUT_SECONDS = 5;
+    private static final String REPLY_DELIVERED = "\u2705", REPLY_NOT_ECHOED = "\u26A0\uFE0F";
+
+    // The echo may be cut short where the server truncated the whisper.
+    static boolean isEchoOf(final String target, final String text, final String echoTarget, final String echoText) {
+        final String echoed = echoText.strip();
+        return target.equalsIgnoreCase(echoTarget) && !echoed.isEmpty() && text.strip().startsWith(echoed);
+    }
+
+    private static void react(final Message message, final String emoji) {
+        message.addReaction(Emoji.fromUnicode(emoji)).queue(null,
+            e -> DISCORD_LOG.warn("Failed reacting to Discord reply: {}", e.getMessage()));
+    }
+
+    private void sendReplyWhisper(final String target, final String text, final Message discordMessage) {
+        final var pending = new PendingReply(target, text, discordMessage);
+        pendingReplies.add(pending);
+        Proxy.getInstance().getClient().sendAsync(ChatUtil.getWhisperChatPacket(target, text));
+        EXECUTOR.schedule(() -> {
+            if (!pendingReplies.remove(pending)) return;
+            DISCORD_LOG.info("Whisper to {} was not echoed (2b2t's chat lock holds until the account moves)", target);
+            react(discordMessage, REPLY_NOT_ECHOED);
+        }, REPLY_ECHO_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 
     void handleRelayInputMessage(DiscordRelayChannelMessageReceivedEvent event) {
@@ -87,7 +120,7 @@ public class ChatRelayEventListener {
                     }
                     if (!pm) {
                         DISCORD_LOG.info("Sending Discord reply from {} as a whisper to {}", event.event().getAuthor().getName(), sender);
-                        Proxy.getInstance().getClient().sendAsync(ChatUtil.getWhisperChatPacket(sender, event.message()));
+                        sendReplyWhisper(sender, event.message(), event.event().getMessage());
                     }
                 }
             } catch (final Exception e) {
@@ -148,7 +181,20 @@ public class ChatRelayEventListener {
         return sender;
     }
 
+    // The echo of a whisper sent for a Discord reply is confirmed with a reaction instead of being relayed again.
+    private boolean confirmReplyWhisper(final WhisperChatEvent event) {
+        for (final PendingReply pending : pendingReplies) {
+            if (isEchoOf(pending.target(), pending.text(), event.receiver().getName(), event.message())
+                && pendingReplies.remove(pending)) {
+                react(pending.discordMessage(), REPLY_DELIVERED);
+                return true;
+            }
+        }
+        return false;
+    }
+
     void handleWhisperChatEvent(WhisperChatEvent event) {
+        if (event.outgoing() && confirmReplyWhisper(event)) return;
         if (!CONFIG.discord.chatRelay.whispers) return;
         if (!CONFIG.discord.chatRelay.enable) return;
         if (CONFIG.discord.chatRelay.ignoreQueue && Proxy.getInstance().isInQueue()) return;

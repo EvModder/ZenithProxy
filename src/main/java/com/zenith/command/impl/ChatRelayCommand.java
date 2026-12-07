@@ -38,6 +38,7 @@ public class ChatRelayCommand extends Command {
             Discord message replies will be sent as whispers in-game.
 
             The relay uses the main channel unless `channel` sets a separate one. In the main channel, replies to relayed chat are sent as whispers and all other messages are handled as commands (use `say` to chat in-game).
+            A whisper sent for a reply gets a \u2705 reaction once the server echoes it, or \u26A0\uFE0F if no echo arrives within 5 seconds (on 2b2t, whispers are dropped until the account has moved after joining).
 
             `whispers whilePlayerConnected off` stops relaying whispers while a player controls the proxy.
 
