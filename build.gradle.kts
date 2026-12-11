@@ -1,8 +1,8 @@
 plugins {
     `java-library`
-    id("org.graalvm.buildtools.native") version "1.1.14"
+    id("org.graalvm.buildtools.native") version "1.1.20"
     id("com.gradleup.shadow") version "9.6.1"
-    id("io.freefair.lombok") version "9.8.0"
+    id("io.freefair.lombok") version "9.8.3"
 }
 
 group = "com.zenith"
@@ -31,7 +31,7 @@ repositories {
     mavenLocal()
 }
 
-val mcplVersion = "1.21.4.73"
+val mcplVersion = "1.21.4.78"
 dependencies {
     api("com.github.rfresh2:JDA:6.7.37") {
         exclude(group = "club.minnced")
@@ -41,7 +41,7 @@ dependencies {
     api("com.github.rfresh2:MCProtocolLib:$mcplVersion") {
         exclude(group = "io.netty")
     }
-    api(platform("io.netty:netty-bom:4.2.19.Final"))
+    api(platform("io.netty:netty-bom:4.2.22.Final"))
     api("io.netty:netty-buffer")
     api("io.netty:netty-codec-haproxy")
     api("io.netty:netty-codec-dns")
@@ -77,22 +77,22 @@ dependencies {
     api("com.github.rfresh2.fastutil.maps:reference-object-maps")
     api("com.github.rfresh2.fastutil.maps:long-double-maps")
     api("com.github.rfresh2.fastutil.queues:int-queues")
-    api("com.viaversion:viaversion-common:5.12.1")
-    api("com.viaversion:viabackwards-common:5.12.1")
-    api("com.viaversion:viarewind-common:4.2.0")
-    api("org.jline:jline:4.4.6")
+    api("com.viaversion:viaversion-common:5.13.0")
+    api("com.viaversion:viabackwards-common:5.13.0")
+    api("com.viaversion:viarewind-common:4.2.1")
+    api("org.jline:jline:4.7.1")
     api("ar.com.hjg:pngj:2.1.0")
     api("com.zaxxer:HikariCP:7.1.0")
-    api("org.postgresql:postgresql:42.7.13")
-    api("org.jdbi:jdbi3-postgres:3.54.0")
-    api("com.google.guava:guava:33.7.1-jre")
-    api("ch.qos.logback:logback-classic:1.6.4")
+    api("org.postgresql:postgresql:42.7.15")
+    api("org.jdbi:jdbi3-postgres:3.55.0")
+    api("com.google.guava:guava:33.8.0-jre")
+    api("ch.qos.logback:logback-classic:1.6.8")
     api("org.slf4j:slf4j-api:2.0.18")
     api("org.slf4j:jul-to-slf4j:2.0.18")
-    api("com.mojang:brigadier:1.3.10")
+    api("com.mojang:brigadier:1.3.11")
     api("net.kyori:adventure-text-logger-slf4j")
     api("dev.omega24:upnp4j:1.0")
-    api(platform("tools.jackson:jackson-bom:3.2.3"))
+    api(platform("tools.jackson:jackson-bom:3.3.0"))
     api("tools.jackson.core:jackson-databind")
     api("tools.jackson.dataformat:jackson-dataformat-smile")
 
@@ -109,7 +109,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     compileOnly("com.google.auto.service:auto-service-annotations:1.1.1")
     annotationProcessor("com.google.auto.service:auto-service:1.1.1")
-    compileOnly("org.graalvm.sdk:nativeimage:25.4.4.1.1")
+    compileOnly("org.graalvm.sdk:nativeimage:25.6.5.1")
 }
 
 lombok {

@@ -3,6 +3,9 @@ package com.zenith.feature.player;
 import com.zenith.cache.data.chunk.Chunk;
 import com.zenith.cache.data.entity.Entity;
 import com.zenith.cache.data.entity.EntityLiving;
+import com.zenith.feature.player.tickable.block_entity.TickableBlockEntity;
+import com.zenith.mc.biome.Biome;
+import com.zenith.mc.biome.BiomeRegistry;
 import com.zenith.mc.block.*;
 import com.zenith.mc.block.properties.api.BlockStateProperties;
 import com.zenith.mc.block.properties.api.Property;
@@ -32,7 +35,7 @@ import static com.zenith.Globals.*;
 public class World {
     public @Nullable ChunkSection getChunkSection(final int x, final int y, final int z) {
         try {
-            return CACHE.getChunkCache().getChunkSection(x, y, z );
+            return CACHE.getChunkCache().getChunkSection(x, y, z);
         } catch (final Exception e) {
             CLIENT_LOG.error("error finding chunk section for pos: {}, {}, {}", x, y, z, e);
         }
@@ -56,6 +59,13 @@ public class World {
 
     public boolean isChunkLoadedChunkPos(final int chunkX, final int chunkZ) {
         return CACHE.getChunkCache().isChunkLoaded(chunkX, chunkZ);
+    }
+
+    public @Nullable Biome getBiome(final int x, final int y, final int z) {
+        var section = getChunkSection(x, y, z);
+        if (section == null) return null;
+        var biomeData = section.getBiome((x >> 2) & 3, (y >> 2) & 3, (z >> 2) & 3);
+        return BiomeRegistry.REGISTRY.get(biomeData);
     }
 
     public int getSurfaceHeight(int x, int z) {
@@ -98,6 +108,34 @@ public class World {
 
     public BlockState getBlockState(final int x, final int y, final int z) {
         return new BlockState(getBlock(x, y, z), getBlockStateId(x, y, z), x, y, z);
+    }
+
+    public void setBlockState(final int x, final int y, final int z, final int blockStateId) {
+        CACHE.getChunkCache().updateBlock(x, y, z, blockStateId);
+    }
+
+    public void setBlockState(final BlockState blockState) {
+        setBlockState(blockState.x(), blockState.y(), blockState.z(), blockState.id());
+    }
+
+    public @Nullable TickableBlockEntity getTickableBlockEntity(final BlockPos blockPos) {
+        return getTickableBlockEntity(blockPos.x(), blockPos.y(), blockPos.z());
+    }
+
+    public @Nullable TickableBlockEntity getTickableBlockEntity(final int x, final int y, final int z) {
+        return CACHE.getChunkCache().getTickableBlockEntity(x, y, z);
+    }
+
+    public void setTickableBlockEntity(final TickableBlockEntity blockEntity) {
+        CACHE.getChunkCache().setTickableBlockEntity(blockEntity);
+    }
+
+    public void removeTickableBlockEntity(final BlockPos blockPos) {
+        removeTickableBlockEntity(blockPos.x(), blockPos.y(), blockPos.z());
+    }
+
+    public void removeTickableBlockEntity(final int x, final int y, final int z) {
+        CACHE.getChunkCache().removeTickableBlockEntity(x, y, z);
     }
 
     /** Available properties: {@link BlockStateProperties} **/

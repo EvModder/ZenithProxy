@@ -52,10 +52,10 @@ public class SessionServerApi extends Api {
                         var errorResponse = GSON.fromJson(response.body(), JoinServerErrorResponse.class);
                         throw new RuntimeException("Failed to join server: " + errorResponse.toString());
                     } catch (final Exception e) {
-                        throw new RuntimeException("Failed to join server: " + response.body());
+                        throw new RuntimeException("Failed to join server: " + response.statusCode());
                     }
                 }
-                throw new RuntimeException("Failed to join server: " + response.body());
+                throw new RuntimeException("Failed to join server: " + response.statusCode());
             }
         } catch (Exception e) {
             throw new RuntimeException("Failed to join server", e);
@@ -92,22 +92,27 @@ public class SessionServerApi extends Api {
         try (var client = buildHttpClient()) {
             var response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                DEFAULT_LOG.error("Failed to get profile and skin for uuid: {}. Status code: {}, Response body: {}", uuid, response.statusCode(), response.body());
+                DEFAULT_LOG.error("Request failed to: {} - {}", httpRequest.uri(), response.statusCode());
                 return Optional.empty();
             }
-            var profileAndSkin = Optional.of(GSON.fromJson(response.body(), MojangProfileAndSkin.class)).get();
-            var propsResponse = profileAndSkin.properties();
-            var props = new ArrayList<GameProfile.Property>(propsResponse.size());
-            for (var prop : propsResponse) {
-                props.add(new GameProfile.Property(prop.name(), prop.value(), prop.signature()));
+            try {
+                var profileAndSkin = GSON.fromJson(response.body(), MojangProfileAndSkin.class);
+                var propsResponse = profileAndSkin.properties();
+                var props = new ArrayList<GameProfile.Property>(propsResponse.size());
+                for (var prop : propsResponse) {
+                    props.add(new GameProfile.Property(prop.name(), prop.value(), prop.signature()));
+                }
+                var gameProfile = new GameProfile(profileAndSkin.uuid(), profileAndSkin.name());
+                gameProfile.setProperties(props);
+                return Optional.of(gameProfile);
+            } catch (Exception e) {
+                DEFAULT_LOG.error("Failed to parse response to: {} : {}", httpRequest.uri(), response.body(), e);
             }
-            var gameProfile = new GameProfile(profileAndSkin.uuid(), profileAndSkin.name());
-            gameProfile.setProperties(props);
-            return Optional.of(gameProfile);
         } catch (Exception e) {
-            DEFAULT_LOG.error("Failed to get profile and skin for uuid: {}", uuid, e);
-            return Optional.empty();
+            DEFAULT_LOG.error("Request failed to: {} - {}", httpRequest.uri(), e.getMessage());
+            DEFAULT_LOG.debug("Request failed to: {}", httpRequest.uri(), e);
         }
+        return Optional.empty();
     }
 
     public String getSharedSecret(String serverId, PublicKey publicKey, SecretKey secretKey) {

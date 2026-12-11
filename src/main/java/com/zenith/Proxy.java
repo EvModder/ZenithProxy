@@ -42,6 +42,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.SneakyThrows;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
 import net.raphimc.minecraftauth.bedrock.exception.MinecraftRequestException;
 import org.geysermc.mcprotocollib.auth.GameProfile;
 import org.geysermc.mcprotocollib.network.ProxyInfo;
@@ -126,7 +127,7 @@ public class Proxy {
     public void initEventHandlers() {
         EVENT_BUS.subscribe(
             this,
-            of(ClientDisconnectEvent.class, this::handleDisconnectEvent),
+            of(ClientDisconnectEvent.class, 10, this::handleDisconnectEvent),
             of(ClientConnectEvent.class, this::handleConnectEvent),
             of(QueueStartEvent.class, this::handleStartQueueEvent),
             of(QueuePositionUpdateEvent.class, this::handleQueuePositionUpdateEvent),
@@ -467,10 +468,13 @@ public class Proxy {
     /**
      * @throws IllegalStateException if already connected
      */
-    public synchronized void connect() {
+    public void connect() {
         connect(CONFIG.client.server.address, CONFIG.client.server.port);
     }
 
+    /**
+     * @throws IllegalStateException if already connected
+     */
     public synchronized void connect(final String address, final int port) {
         if (this.isConnected()) throw new IllegalStateException("Already connected!");
         if (this.client != null && !this.client.isTerminalState()) throw new IllegalStateException("Not Disconnected!");
@@ -481,11 +485,7 @@ public class Proxy {
             minecraftProtocol = this.logIn();
         } catch (final Exception e) {
             EVENT_BUS.post(new ClientLoginFailedEvent(e));
-            var connections = getActiveConnections().getArray();
-            for (int i = 0; i < connections.length; i++) {
-                var connection = connections[i];
-                connection.disconnect("Login failed");
-            }
+            disconnectAllServerSessions(Component.text("Login failed"));
             EXECUTOR.schedule(() -> EVENT_BUS.post(new ClientDisconnectEvent(LOGIN_FAILED)), 1L, TimeUnit.SECONDS);
             return;
         }
@@ -502,15 +502,19 @@ public class Proxy {
     private static ProxyInfo getClientProxyInfo() {
         ProxyInfo proxyInfo = null;
         if (CONFIG.client.connectionProxy.enabled) {
-            if (!CONFIG.client.connectionProxy.user.isEmpty() || !CONFIG.client.connectionProxy.password.isEmpty())
-                proxyInfo = new ProxyInfo(CONFIG.client.connectionProxy.type,
-                                          new InetSocketAddress(CONFIG.client.connectionProxy.host,
-                                                                CONFIG.client.connectionProxy.port),
-                                          CONFIG.client.connectionProxy.user,
-                                          CONFIG.client.connectionProxy.password);
-            else proxyInfo = new ProxyInfo(CONFIG.client.connectionProxy.type,
-                                           new InetSocketAddress(CONFIG.client.connectionProxy.host,
-                                                                 CONFIG.client.connectionProxy.port));
+            if (!CONFIG.client.connectionProxy.user.isEmpty() || !CONFIG.client.connectionProxy.password.isEmpty()) {
+                proxyInfo = new ProxyInfo(
+                    CONFIG.client.connectionProxy.type,
+                    new InetSocketAddress(CONFIG.client.connectionProxy.host, CONFIG.client.connectionProxy.port),
+                    CONFIG.client.connectionProxy.user,
+                    CONFIG.client.connectionProxy.password
+                );
+            } else {
+                proxyInfo = new ProxyInfo(
+                    CONFIG.client.connectionProxy.type,
+                    new InetSocketAddress(CONFIG.client.connectionProxy.host, CONFIG.client.connectionProxy.port)
+                );
+            }
         }
         return proxyInfo;
     }
@@ -824,6 +828,24 @@ public class Proxy {
         return Queue.getEtaStringFromSeconds(getOnlineTimeSecondsWithQueueSkip());
     }
 
+    public void disconnectAllServerSessions(Component reason) {
+        var connections = Proxy.getInstance().getActiveConnections().getArray();
+        for (int i = 0; i < connections.length; i++) {
+            var connection = connections[i];
+            connection.disconnect(reason);
+        }
+        var server = Proxy.getInstance().getServer();
+        if (server != null) {
+            var sessions = server.getSessions();
+            for (int i = 0; i < sessions.size(); i++) {
+                final var session = sessions.get(i);
+                if (session.isConnected()) {
+                    session.disconnect(reason);
+                }
+            }
+        }
+    }
+
     public void handleDisconnectEvent(ClientDisconnectEvent event) {
         CACHE.reset(CacheResetType.FULL);
         SpectatorInventory.syncAll();
@@ -835,6 +857,9 @@ public class Proxy {
         this.didQueueSkip = false;
         this.queuePosition = 0;
         TPS.reset();
+        var client = this.client;
+        // terminal state unblocks next connect from occurring
+        if (client != null) client.setTerminalState(true);
     }
 
     public void handleConnectEvent(ClientConnectEvent event) {
