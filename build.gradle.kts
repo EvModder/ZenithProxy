@@ -19,8 +19,6 @@ val graalVMJavaLauncher = javaToolchains.launcherFor {
 }
 java {
     toolchain { languageVersion = javaVersion }
-    withSourcesJar()
-    withJavadocJar()
 }
 
 repositories {
@@ -126,35 +124,31 @@ tasks {
         useJUnitPlatform()
         if (providers.gradleProperty("offlineTests").isPresent) {
             // Explicit allowlist: other upstream tests can launch proxies or contact live services.
-            include("com/zenith/RotationRangeCheckTest.class", "com/zenith/discord/EmbedSerializerTest.class",
-                "com/zenith/module/impl/AutoFishTest.class", "com/zenith/module/impl/AutoDisconnectTest.class",
-                "com/zenith/discord/EmbedDecorationTest.class", "com/zenith/discord/ReplayNotificationTest.class",
-                "com/zenith/discord/DeathNotificationsTest.class", "com/zenith/feature/player/PearlTeleportTrackerTest.class",
-                "com/zenith/feature/player/PearlDamageHandlerTest.class", "com/zenith/discord/PearlNotificationTest.class",
-                "com/zenith/discord/DiscordDescriptionTest.class")
-            include("com/zenith/discord/VisualRangeLeaveTest.class", "com/zenith/discord/DisconnectNotificationTest.class")
-            include("com/zenith/module/impl/AutoEatTest.class")
-            include("com/zenith/feature/spectator/SpectatorInventoryTest.class")
+            include(
+                "com/zenith/RotationRangeCheckTest.class",
+                "com/zenith/discord/DeathNotificationsTest.class",
+                "com/zenith/discord/DisconnectNotificationTest.class",
+                "com/zenith/discord/DiscordDescriptionTest.class",
+                "com/zenith/discord/EmbedDecorationTest.class",
+                "com/zenith/discord/EmbedSerializerTest.class",
+                "com/zenith/discord/PearlNotificationTest.class",
+                "com/zenith/discord/ReplayNotificationTest.class",
+                "com/zenith/discord/VisualRangeLeaveTest.class",
+                "com/zenith/feature/player/PearlDamageHandlerTest.class",
+                "com/zenith/feature/player/PearlTeleportTrackerTest.class",
+                "com/zenith/feature/spectator/SpectatorInventoryTest.class",
+                "com/zenith/module/impl/AutoDisconnectTest.class",
+                "com/zenith/module/impl/AutoEatTest.class",
+                "com/zenith/module/impl/AutoFishTest.class",
+            )
         }
         workingDir = layout.projectDirectory.dir("run").asFile
         forkEvery = 1 // needed bc zenith uses global static state
         maxParallelForks = Runtime.getRuntime().availableProcessors()
         jvmArgs = listOf("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow")
     }
-    val commitHashTask = register<CommitHashTask>("writeCommitHash") {
-        outputFile = project.layout.buildDirectory.file("resources/main/zenith_commit.txt")
-    }
-    val releaseTagTask = register<WriteMetadataTxtTask>("releaseTag") {
-        metadataValue = providers.environmentVariable("RELEASE_TAG").orElse("")
-        outputFile = project.layout.buildDirectory.file("resources/main/zenith_release.txt")
-    }
-    val mcVersionTask = register<WriteMetadataTxtTask>("mcVersion") {
-        metadataValue = version.toString()
-        outputFile = project.layout.buildDirectory.file("resources/main/zenith_mc_version.txt")
-    }
-    val runGroup = "run"
     register("run", JavaExec::class.java) {
-        group = runGroup
+        group = "run"
         description = "Execute proxy"
         javaLauncher = javaLauncherProvider
         workingDir = layout.projectDirectory.dir("run").asFile
@@ -169,62 +163,37 @@ tasks {
         environment("ZENITH_DEV", "true")
         outputs.upToDateWhen { false }
     }
-    val javaPathTask = register<JavaPathTask>("javaPath") {
-        javaLauncher = javaLauncherProvider
-    }
     val generateCommandDocsTask = register("generateCommandDocs", JavaExec::class.java) {
         group = "build"
-        description = "Generate command documentation for the wiki"
+        description = "Generate docs/Commands.md"
         javaLauncher = javaLauncherProvider
         workingDir = layout.projectDirectory.dir("run").asFile
         classpath = sourceSets.main.get().runtimeClasspath
         mainClass.set("com.zenith.util.CommandDocsGenerator")
-        val outputFile = project.layout.buildDirectory.file("Commands.md")
-        args = listOf(outputFile.get().asFile.absolutePath)
+        val outputFile = layout.projectDirectory.file("docs/Commands.md")
+        args = listOf(outputFile.asFile.absolutePath)
         environment("ZENITH_DEV", "true")
         jvmArgs = listOf("-Xmx300m", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow")
         outputs.file(outputFile)
     }
-    val pluginLoadTestTask = register("pluginLoadTest", PluginLoadTestTask::class.java) {
-        group = "verification"
-        description = "Tests that plugins are able to load"
-        javaLauncher = javaLauncherProvider
-        workingDir = layout.projectDirectory.dir("run").asFile
-        classpath = sourceSets.main.get().runtimeClasspath
-        mainClass.set("com.zenith.ProxyLaunchWrapper")
-        jvmArgs = listOf("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow")
-    }
-    val updateWikiTask = register<UpdateWikiTask>("updateWiki") {
-        inputs.files(generateCommandDocsTask.get().outputs.files)
-        wikiDirectory = layout.projectDirectory.dir("docs/wiki").asFile
-        wikiFiles = files(project.layout.buildDirectory.file("Commands.md"))
-    }
     processResources {
-        dependsOn(releaseTagTask, mcVersionTask, commitHashTask, javaPathTask)
+        // Build metadata the proxy reads from its classpath.
+        val metadata = mapOf(
+            "zenith_commit" to providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map {
+                it.trim().apply { check(matches(Regex("[0-9a-f]{40}"))) { "Invalid commit hash: $this" } }
+            },
+            "zenith_mc_version" to provider { project.version.toString() },
+        )
+        inputs.properties(metadata)
+        val outputDir = destinationDir
+        doLast {
+            metadata.forEach { (name, value) -> outputDir.resolve("$name.txt").writeText(value.get()) }
+        }
     }
     val devOutputDir = layout.buildDirectory.get().dir("dev").asFile
     jar {
         enabled = true
         archiveClassifier = ""
-        destinationDirectory = devOutputDir
-    }
-    getByName("sourcesJar", Jar::class) {
-        archiveClassifier = "sources"
-        destinationDirectory = devOutputDir
-    }
-    javadoc {
-        isFailOnError = false
-        options.encoding = "UTF-8"
-        (options as StandardJavadocDocletOptions).apply {
-            addStringOption("Xdoclint:none", "-quiet")
-            links(
-                "https://docs.oracle.com/en/java/javase/${javaReleaseVersion}/docs/api",
-                "https://maven.2b2t.vc/javadoc/releases/com/github/rfresh2/MCProtocolLib/$mcplVersion/raw"
-            )
-            splitIndex()
-        }
-    }
-    getByName("javadocJar", Jar::class) {
         destinationDirectory = devOutputDir
     }
     shadowJar {
@@ -251,7 +220,7 @@ tasks {
         }
     }
     build {
-        dependsOn(shadowJar, updateWikiTask)
+        dependsOn(shadowJar, generateCommandDocsTask)
     }
     nativeCompile {
         notCompatibleWithConfigurationCache("not compatible with configuration cache")
@@ -329,8 +298,4 @@ graalvmNative {
         }
     }
     metadataRepository { enabled = true }
-}
-
-shadow {
-    addShadowVariantIntoJavaComponent = false
 }

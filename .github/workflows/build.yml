@@ -29,9 +29,8 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Build and run offline tests
         run: |
-          mkdir -p run
           ./gradlew build -PofflineTests
-          git diff --exit-code -- docs/wiki/Commands.md
+          git diff --exit-code -- docs/Commands.md
           test "$(unzip -p build/libs/ZenithProxy.jar zenith_commit.txt)" = "$GITHUB_SHA"
           test "$(unzip -p build/libs/ZenithProxy.jar zenith_mc_version.txt)" = '1.21.4'
           cd build/libs
