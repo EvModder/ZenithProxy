@@ -7,7 +7,7 @@
 
 ZenithProxy is a Minecraft bot that players can also log into and control ingame.<br>The bot can be controlled remotely through a Discord bot, a terminal, or ingame.<br>It's designed for use on [2b2t.org](https://www.2b2t.org/) but works on any MC server.
 
-This is a fork by [EvModder](https://github.com/EvModder), adapted for my own personal use. Not an official release.<br>For full usage, docs, license, and attribution details, see the [original README](https://github.com/rfresh2/ZenithProxy#readme).
+This is [EvModder](https://github.com/EvModder)'s personal fork of [ZenithProxy](https://github.com/rfresh2/ZenithProxy) by [rfresh2](https://github.com/rfresh2). Not an official release.<br>For full usage, docs, license, and attribution details, see the [original README](https://github.com/rfresh2/ZenithProxy#readme).
 
 ### [Download latest jar](https://github.com/EvModder/ZenithProxy/releases/download/latest-1.21.4/ZenithProxy.jar)
 ^ Manual download; this fork does not use the upstream's auto-update protocol.
@@ -31,4 +31,4 @@ This is a fork by [EvModder](https://github.com/EvModder), adapted for my own pe
 - **Replay notices:** Start/stop notices default off; uploads and failures remain visible.
 - **Pearl alerts:** Teleports correlated with pearl damage, enabled while unattended.
 
-To rfresh: Feel free to copy anything here you like, or DM for a PR.
+To [rfresh2](https://github.com/rfresh2):<br>Feel free to copy anything here you like, or DM for a PR.
