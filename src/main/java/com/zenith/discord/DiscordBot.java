@@ -457,7 +457,7 @@ public class DiscordBot {
 
     static void addAccountFooter(Embed embed, String account) {
         if (account == null || account.isBlank()) return;
-        // The title already identifies the account (e.g. "EvMD disconnected")
+        // The title already identifies the account
         if (embed.title() != null && Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(account) + "(?![A-Za-z0-9_])",
             Pattern.CASE_INSENSITIVE).matcher(embed.title()).find()) return;
         var label = "Account: " + account;

@@ -8,35 +8,35 @@ class EmbedDecorationTest {
     @Test
     void labelsMessagesWithoutChangingTheirTitles() {
         var embed = Embed.builder().title("[AutoFish] Warning");
-        DiscordBot.addAccountFooter(embed, "EvModder");
-        assertEquals("Account: EvModder", embed.footer().text());
+        DiscordBot.addAccountFooter(embed, "Samuel");
+        assertEquals("Account: Samuel", embed.footer().text());
         assertEquals("[AutoFish] Warning", embed.title());
     }
 
     @Test
     void preservesExistingFooterAndDoesNotDuplicateLabels() {
         var embed = Embed.builder().footer("Executed by: Admin", "https://example.com/icon.png");
-        DiscordBot.addAccountFooter(embed, "EvModder");
-        DiscordBot.addAccountFooter(embed, "EvModder");
-        assertEquals("Account: EvModder | Executed by: Admin", embed.footer().text());
+        DiscordBot.addAccountFooter(embed, "Samuel");
+        DiscordBot.addAccountFooter(embed, "Samuel");
+        assertEquals("Account: Samuel | Executed by: Admin", embed.footer().text());
         assertEquals("https://example.com/icon.png", embed.footer().iconUrl());
     }
 
     @Test
     void omitsLabelWhenTitleNamesTheAccount() {
-        var embed = Embed.builder().title("EvMD disconnected");
-        DiscordBot.addAccountFooter(embed, "EvMD");
+        var embed = Embed.builder().title("Sam disconnected");
+        DiscordBot.addAccountFooter(embed, "Sam");
         assertNull(embed.footer());
-        var withFooter = Embed.builder().title("evmd connected").footer("Executed by: Admin", null);
-        DiscordBot.addAccountFooter(withFooter, "EvMD");
+        var withFooter = Embed.builder().title("sam connected").footer("Executed by: Admin", null);
+        DiscordBot.addAccountFooter(withFooter, "Sam");
         assertEquals("Executed by: Admin", withFooter.footer().text());
     }
 
     @Test
     void labelsWhenTitleOnlyContainsTheAccountAsPartOfAnotherName() {
-        var embed = Embed.builder().title("EvModder disconnected");
-        DiscordBot.addAccountFooter(embed, "EvMod");
-        assertEquals("Account: EvMod", embed.footer().text());
+        var embed = Embed.builder().title("Samuel disconnected");
+        DiscordBot.addAccountFooter(embed, "Sam");
+        assertEquals("Account: Sam", embed.footer().text());
     }
 
     @Test

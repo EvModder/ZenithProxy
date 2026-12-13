@@ -27,7 +27,7 @@ class DiscordDescriptionTest {
     @BeforeEach void configure() {
         CONFIG.discord.manageDescription = true;
         CONFIG.discord.manageNickname = false;
-        CONFIG.authentication.username = "EvDoc";
+        CONFIG.authentication.username = "Bob";
     }
 
     @AfterEach void restore() {
@@ -68,7 +68,7 @@ class DiscordDescriptionTest {
         session.retrieve = new CompletableFuture<>();
         bot.updateBotInfo();
         assertEquals(3, session.reads);
-        session.retrieve.complete(info("**Online**:\n  EvD "));
+        session.retrieve.complete(info("**Online**:\n  Bob "));
         session.submissionFailure = true;
         bot.updateBotInfo();
         assertEquals(4, session.reads);
@@ -115,7 +115,7 @@ class DiscordDescriptionTest {
     @Test void unchangedDescriptionSkipsWriteAndDirectSetterIsAsync() throws Exception {
         var session = new Session();
         use(session);
-        session.retrieve.complete(info("**Online**:\n  EvD "));
+        session.retrieve.complete(info("**Online**:\n  Bob "));
         bot.updateBotInfo();
         assertEquals(0, session.writes);
         bot.updateBotInfo();
