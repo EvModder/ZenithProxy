@@ -414,6 +414,7 @@ public class Proxy {
                 if (nonNull(tcpManager)) tcpManager.close();
                 saveConfig();
                 if (CONFIG.database.enabled) DATABASE.stop();
+                DISCORD.removeBotDescriptionLine();
                 DISCORD.stop(true);
             }).get(10L, TimeUnit.SECONDS);
         } catch (final Exception e) {

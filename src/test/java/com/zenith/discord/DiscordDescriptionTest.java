@@ -41,16 +41,16 @@ class DiscordDescriptionTest {
         var session = new Session();
         use(session);
         try (var executor = Executors.newSingleThreadExecutor()) {
-            executor.submit(bot::updateBotInfo).get(1, TimeUnit.SECONDS);
-            for (int i = 0; i < 100; i++) bot.updateBotInfo();
+            executor.submit(this::update).get(1, TimeUnit.SECONDS);
+            for (int i = 0; i < 100; i++) update();
             assertEquals(1, session.reads);
             session.retrieve.complete(info("previous description"));
             assertEquals(1, session.writes);
             assertFalse(session.update.isDone());
-            for (int i = 0; i < 100; i++) bot.updateBotInfo();
+            for (int i = 0; i < 100; i++) update();
             assertEquals(1, session.reads);
             session.update.complete(null);
-            bot.updateBotInfo();
+            update();
             assertEquals(2, session.reads);
         }
     }
@@ -58,55 +58,55 @@ class DiscordDescriptionTest {
     @Test void failuresReleaseTheGate() throws Exception {
         var session = new Session();
         use(session);
-        bot.updateBotInfo();
+        update();
         session.retrieve.completeExceptionally(new IllegalStateException("test retrieval failure"));
         session.retrieve = new CompletableFuture<>();
-        bot.updateBotInfo();
+        update();
         assertEquals(2, session.reads);
         session.retrieve.complete(info("previous description"));
         session.update.completeExceptionally(new IllegalStateException("test update failure"));
         session.retrieve = new CompletableFuture<>();
-        bot.updateBotInfo();
+        update();
         assertEquals(3, session.reads);
-        session.retrieve.complete(info("**Online**:\n  Bob "));
+        session.retrieve.complete(info("**Online**:\n  Bob 2b2t"));
         session.submissionFailure = true;
-        bot.updateBotInfo();
+        update();
         assertEquals(4, session.reads);
         session.submissionFailure = false;
-        bot.updateBotInfo();
+        update();
         assertEquals(5, session.reads);
     }
 
     @Test void staleSessionCannotWriteOrReleaseNewSessionsGate() throws Exception {
         var old = new Session();
         use(old);
-        bot.updateBotInfo();
+        update();
         var current = new Session();
         use(current);
-        bot.updateBotInfo();
+        update();
         assertEquals(1, current.reads);
         old.retrieve.complete(info("old description"));
         assertEquals(0, old.writes);
         assertEquals(0, current.writes);
-        bot.updateBotInfo();
+        update();
         assertEquals(1, current.reads);
         current.retrieve.complete(info("current description"));
         assertEquals(1, current.writes);
         current.update.complete(null);
-        bot.updateBotInfo();
+        update();
         assertEquals(2, current.reads);
     }
 
     @Test void shutdownAndDisabledManagementDiscardPendingRetrieval() throws Exception {
         var session = new Session();
         use(session);
-        bot.updateBotInfo();
+        update();
         session.status = JDA.Status.SHUTTING_DOWN;
         session.retrieve.complete(info("previous description"));
         assertEquals(0, session.writes);
         session.status = JDA.Status.CONNECTED;
         session.retrieve = new CompletableFuture<>();
-        bot.updateBotInfo();
+        update();
         CONFIG.discord.manageDescription = false;
         session.retrieve.complete(info("previous description"));
         assertEquals(0, session.writes);
@@ -115,14 +115,47 @@ class DiscordDescriptionTest {
     @Test void unchangedDescriptionSkipsWriteAndDirectSetterIsAsync() throws Exception {
         var session = new Session();
         use(session);
-        session.retrieve.complete(info("**Online**:\n  Bob "));
-        bot.updateBotInfo();
+        session.retrieve.complete(info("**Online**:\n  Bob 2b2t"));
+        update();
         assertEquals(0, session.writes);
-        bot.updateBotInfo();
+        update();
         assertEquals(2, session.reads);
         bot.setBotDescription("manual description");
         assertEquals(1, session.writes);
         assertFalse(session.update.isDone());
+    }
+
+    @Test void accountsWithTheSamePrefixKeepTheirOwnLines() {
+        String description = DiscordBot.mergeDescription("**Online**:\n  Sam Queue 49 / 609, ETA Dec 13 09:38 UTC",
+            "Samuel", "2b2t since Dec 13 04:58 UTC", true, false);
+        assertEquals("**Online**:\n  Sam Queue 49 / 609, ETA Dec 13 09:38 UTC\n  Samuel 2b2t since Dec 13 04:58 UTC", description);
+        assertEquals("**Online**:\n  Sam 2b2t since Dec 13 09:40 UTC\n  Samuel 2b2t since Dec 13 04:58 UTC",
+            DiscordBot.mergeDescription(description, "Sam", "2b2t since Dec 13 09:40 UTC", false, false));
+    }
+
+    @Test void queueLinesRefreshOnlyWhenDue() {
+        String description = "**Online**:\n  Alice 2b2t since Dec 13 04:58 UTC\n  Bob Queue 202 / 610, ETA Dec 13 21:33 UTC";
+        assertNull(DiscordBot.mergeDescription(description, "Bob", "Queue 201 / 610, ETA Dec 13 21:31 UTC", false, false));
+        assertEquals("**Online**:\n  Alice 2b2t since Dec 13 04:58 UTC\n  Bob Queue 201 / 610, ETA Dec 13 21:31 UTC",
+            DiscordBot.mergeDescription(description, "Bob", "Queue 201 / 610, ETA Dec 13 21:31 UTC", true, false));
+        // leaving the queue is a state change, written at once
+        assertEquals("**Online**:\n  Alice 2b2t since Dec 13 04:58 UTC\n  Bob 2b2t since Dec 13 21:30 UTC",
+            DiscordBot.mergeDescription(description, "Bob", "2b2t since Dec 13 21:30 UTC", false, false));
+    }
+
+    @Test void linesAreInsertedInOrderRemovedAndCleared() {
+        String description = "**Online**:\n  Alice Disconnected\n  Zoe 2b2t since Dec 13 04:59 UTC\n  Bob stale duplicate";
+        assertEquals("**Online**:\n  Alice Disconnected\n  Bob Disconnected\n  Zoe 2b2t since Dec 13 04:59 UTC",
+            DiscordBot.mergeDescription(description, "Bob", "Disconnected", false, false));
+        assertEquals("**Online**:\n  Alice Disconnected\n  Zoe 2b2t since Dec 13 04:59 UTC",
+            DiscordBot.mergeDescription(description, "Bob", null, true, false));
+        assertEquals("**Online**:\n  Bob Disconnected",
+            DiscordBot.mergeDescription(description, "Bob", "Disconnected", false, true));
+        assertNull(DiscordBot.mergeDescription("**Online**:\n  Alice Disconnected", "Bob", null, true, false));
+    }
+
+    private void update() {
+        bot.updateBotDescription("2b2t");
     }
 
     private void use(Session session) throws Exception {
@@ -159,6 +192,7 @@ class DiscordDescriptionTest {
         });
         private final ApplicationManager manager = stub(ApplicationManager.class, (p, m, a) -> switch (m.getName()) {
             case "setDescription" -> { writes++; yield p; }
+            case "deadline" -> p;
             case "submit" -> update;
             case "queue" -> {
                 @SuppressWarnings("unchecked") var failure = (Consumer<Throwable>) a[1];

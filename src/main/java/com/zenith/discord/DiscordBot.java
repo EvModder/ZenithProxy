@@ -44,13 +44,18 @@ import org.jspecify.annotations.Nullable;
 import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -66,6 +71,11 @@ public class DiscordBot {
     private TextChannel relayChannel; // Null if not running or relay disabled
     private ScheduledFuture<?> presenceUpdateFuture;
     private final AtomicReference<JDA> descriptionUpdatePending = new AtomicReference<>();
+    private static final DateTimeFormatter DESCRIPTION_TIME =
+        DateTimeFormatter.ofPattern("MMM d HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
+    private static final long DESCRIPTION_QUEUE_REFRESH_MS = TimeUnit.MINUTES.toMillis(10);
+    private static final long DESCRIPTION_DEADLINE_MS = TimeUnit.SECONDS.toMillis(10);
+    private volatile long descriptionWriteTime;
     @Getter private volatile JDA jda; // Null if not running
     @Getter private final SimpleEventBus jdaEventBus = new SimpleEventBus();
     public Optional<Instant> lastRelayMessage = Optional.empty();
@@ -318,22 +328,21 @@ public class DiscordBot {
                     );
                 }
             }
-            String presence;
             if (MODULE.get(AutoReconnect.class).autoReconnectIsInProgress()) {
-                jda.getPresence().setPresence(OnlineStatus.IDLE, Activity.customStatus(presence="AutoReconnecting..."));
+                jda.getPresence().setPresence(OnlineStatus.IDLE, Activity.customStatus("AutoReconnecting..."));
                 return;
             }
             if (Proxy.getInstance().isInQueue()) {
-                jda.getPresence().setPresence(OnlineStatus.IDLE, Activity.customStatus(presence=Queue.queuePositionStr()));
+                jda.getPresence().setPresence(OnlineStatus.IDLE, Activity.customStatus(Queue.queuePositionStr()));
             } else if (Proxy.getInstance().isConnected()) {
                 jda.getPresence().setPresence(
                     OnlineStatus.ONLINE,
-                    Activity.customStatus(presence=((Proxy.getInstance().isOn2b2t() ? "2b2t" : CONFIG.client.server.address)
-                                              + " [" + Proxy.getInstance().getOnlineTimeString() + "]")));
+                    Activity.customStatus((Proxy.getInstance().isOn2b2t() ? "2b2t" : CONFIG.client.server.address)
+                                              + " [" + Proxy.getInstance().getOnlineTimeString() + "]"));
             } else {
-                jda.getPresence().setPresence(OnlineStatus.DO_NOT_DISTURB, Activity.customStatus(presence="Disconnected"));
+                jda.getPresence().setPresence(OnlineStatus.DO_NOT_DISTURB, Activity.customStatus("Disconnected"));
             }
-            updateBotInfo2(presence);
+            updateBotDescription(descriptionStatus());
         } catch (final Throwable e) {
             DISCORD_LOG.error("Failed updating discord presence. Check that the bot has correct permissions: {}", e.getMessage());
             DISCORD_LOG.debug("Failed updating discord presence. Check that the bot has correct permissions.", e);
@@ -358,10 +367,64 @@ public class DiscordBot {
             DISCORD.setBotNickname(CONFIG.authentication.username + " | ZenithProxy");
     }
 
-    private void updateBotInfo2(String presence){
+    /**
+     * This account's status in the shared bot description, or null while a state is too new to be worth an edit.
+     * Discord allows the whole bot only a few description edits per five minutes, so the text has no running
+     * timers and changes only with the state.
+     */
+    static @Nullable String descriptionStatus() {
+        var proxy = Proxy.getInstance();
+        if (proxy.isInQueue()) {
+            int position = proxy.getQueuePosition();
+            if (position == 0) return null; // not reported yet
+            var queue = Queue.getQueueStatus();
+            return "Queue " + position + " / " + (proxy.isPrio() ? queue.prio() : queue.regular())
+                + ", ETA " + DESCRIPTION_TIME.format(Instant.now().plusSeconds(Queue.getQueueWait(position)));
+        }
+        if (proxy.isConnected()) {
+            return (proxy.isOn2b2t() ? "2b2t" : CONFIG.client.server.address) + " since "
+                + DESCRIPTION_TIME.format(Instant.now().minusSeconds(proxy.getOnlineTimeSecondsWithQueueSkip()));
+        }
+        // Restarts and reconnects leave this state within a minute.
+        return Duration.between(proxy.getDisconnectTime(), Instant.now()).toSeconds() < 60 ? null : "Disconnected";
+    }
+
+    /**
+     * Returns the shared description with this account's line set to status (removed when status is null),
+     * or null when no edit is needed. Accounts are listed by full name, since name prefixes can collide.
+     */
+    static @Nullable String mergeDescription(String oldDesc, String name, @Nullable String status, boolean refreshQueue, boolean clearOthers) {
+        String lineStart = "  " + name + " ";
+        int idx = oldDesc.indexOf('\n');
+        String[] lines = idx == -1 || clearOthers ? new String[0] : oldDesc.substring(idx + 1).split("\\n");
+        var builder = new StringBuilder("**Online**:");
+        boolean added = status == null;
+        for (String line : lines) {
+            if (line.startsWith(lineStart)) {
+                if (!added) {
+                    // Queue positions move constantly; refreshQueue spaces those edits out.
+                    if (!refreshQueue && status.startsWith("Queue ") && line.startsWith(lineStart + "Queue ")) return null;
+                    builder.append('\n').append(lineStart).append(status);
+                    added = true;
+                }
+                continue;
+            }
+            // Insert into correct alphabetical position
+            if (!added && line.compareTo(lineStart) > 0) {
+                builder.append('\n').append(lineStart).append(status);
+                added = true;
+            }
+            builder.append('\n').append(line);
+        }
+        if (!added) builder.append('\n').append(lineStart).append(status);
+        String description = builder.toString();
+        return description.equals(oldDesc) ? null : description;
+    }
+
+    void updateBotDescription(@Nullable String status) {
         // Discord rate limits must not block game events or accumulate periodic description updates.
         var client = jda;
-        if (!CONFIG.discord.manageDescription || client == null || !isRunning()
+        if (status == null || !CONFIG.discord.manageDescription || client == null || !isRunning()
             || client.getStatus() == JDA.Status.SHUTTING_DOWN) return;
         var pendingClient = descriptionUpdatePending.get();
         if (jda == client && pendingClient != client && descriptionUpdatePending.compareAndSet(pendingClient, client)) {
@@ -371,47 +434,24 @@ public class DiscordBot {
                         || !CONFIG.discord.manageDescription)
                         return CompletableFuture.<Void>completedFuture(null);
                     String oldDesc = info.getDescription();
-                    String nameList = null;
-                    String[] nameListArr = null;
-                    int idx = oldDesc.indexOf('\n');
-                    if(idx != -1){
-                        nameList = oldDesc.substring(idx+1);
-                        nameListArr = nameList.split("\\n");
-                        // 1 in 10 chance of clearing nameList (proportional to # of bots)
-                        if(ThreadLocalRandom.current().nextInt()%(5+10*nameListArr.length) == 0){
-                            nameList = null;
-                        }
-                    }
-                    String myNameLineStart = "  " + CONFIG.authentication.username.substring(0, 3) + " ";
-                    String myNameLine = myNameLineStart + (presence == null ? "" : presence);
-                    if(nameList == null) nameList = "**Online**:\n" + myNameLine;
-                    else{
-                        // Insert into correct alphabetical position
-                        StringBuilder builder = new StringBuilder("**Online**:");
-                        boolean added = false;
-                        for(String line : nameListArr){
-                            if(!added){
-                                if(line.startsWith(myNameLineStart)){
-                                    added = true;
-                                    builder.append('\n').append(myNameLine);
-                                    continue;
-                                }
-                                if(line.compareTo(myNameLineStart) > 0){
-                                    added = true;
-                                    builder.append('\n').append(myNameLine);
-                                }
-                            }
-                            builder.append('\n').append(line);
-                        }
-                        if(!added) builder.append('\n').append(myNameLine);
-                        nameList = builder.toString();
-                    }
-                    return oldDesc.equals(nameList) ? CompletableFuture.<Void>completedFuture(null)
-                        : client.getApplicationManager().setDescription(nameList).submit();
+                    long now = System.currentTimeMillis();
+                    // Stopped accounts take themselves off the list; this clears the ones that crashed,
+                    // about once a day across all proxies.
+                    long names = oldDesc.chars().filter(c -> c == '\n').count();
+                    boolean clearOthers = names > 0 && ThreadLocalRandom.current().nextLong(1700 * names) == 0;
+                    String description = mergeDescription(oldDesc, CONFIG.authentication.username, status,
+                        now - descriptionWriteTime >= DESCRIPTION_QUEUE_REFRESH_MS, clearOthers);
+                    if (description == null) return CompletableFuture.<Void>completedFuture(null);
+                    // A rate-limited edit is dropped: landing minutes later, it would put back other accounts' old lines.
+                    return client.getApplicationManager().setDescription(description)
+                        .deadline(now + DESCRIPTION_DEADLINE_MS).submit()
+                        .thenRun(() -> descriptionWriteTime = now);
                 }).whenComplete((ignored, e) -> {
                     descriptionUpdatePending.compareAndSet(client, null);
                     if (e != null && jda == client && isRunning()) {
-                        DISCORD_LOG.warn("Failed updating bot's description: {}", e.getMessage());
+                        var cause = e instanceof CompletionException && e.getCause() != null ? e.getCause() : e;
+                        if (!(cause instanceof TimeoutException))
+                            DISCORD_LOG.warn("Failed updating bot's description: {}", cause.getMessage());
                         DISCORD_LOG.debug("Failed updating bot's description", e);
                     }
                 });
@@ -422,9 +462,27 @@ public class DiscordBot {
             }
         }
     }
+
+    /** Takes this account off the shared description on shutdown, so a stopped proxy is not listed as online. */
+    public void removeBotDescriptionLine() {
+        var client = jda;
+        if (!CONFIG.discord.manageDescription || client == null || !isRunning()) return;
+        if (presenceUpdateFuture != null) presenceUpdateFuture.cancel(false);
+        try {
+            // Bounded waits: a rate-limited edit must not hold up the shutdown.
+            String description = mergeDescription(
+                client.retrieveApplicationInfo().submit().get(2, TimeUnit.SECONDS).getDescription(),
+                CONFIG.authentication.username, null, true, false);
+            if (description != null)
+                client.getApplicationManager().setDescription(description).submit().get(2, TimeUnit.SECONDS);
+        } catch (final Exception e) {
+            DISCORD_LOG.debug("Failed removing this account from the bot's description", e);
+        }
+    }
+
     public void updateBotInfo() {
         updateBotNickname();
-        updateBotInfo2(null);
+        updateBotDescription(descriptionStatus());
     }
 
     public void updateBotAvatar() {
