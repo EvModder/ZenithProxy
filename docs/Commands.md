@@ -1672,6 +1672,10 @@ if `consumeFullOmenStack` is disabled, a single omen potion will be left per sta
 
 Automatically reconnects the bot when it is disconnected.
 
+The retry limit resets on reaching queue or play.
+
+Three consecutive immediate 2b2t kicks for the same reason also stop retries. Use `connect` to try again.
+
 **Usage**
 
   ```autoReconnect on/off```

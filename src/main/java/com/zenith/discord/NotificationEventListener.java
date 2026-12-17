@@ -22,6 +22,7 @@ import com.zenith.feature.player.World;
 import com.zenith.feature.player.PearlTeleportTracker.Position;
 import com.zenith.feature.queue.Queue;
 import com.zenith.module.impl.AntiAFK;
+import com.zenith.module.impl.AutoReconnect;
 import com.zenith.module.impl.SessionTimeLimit;
 import com.zenith.util.ChatUtil;
 import com.zenith.util.DisconnectReasonInfo;
@@ -30,6 +31,7 @@ import net.dv8tion.jda.api.OnlineStatus;
 import net.dv8tion.jda.api.components.buttons.Button;
 import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
+import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedInputStream;
 import java.io.FileInputStream;
@@ -248,12 +250,37 @@ public class NotificationEventListener {
     }
 
     public void handleDisconnectEvent(ClientDisconnectEvent event) {
+        var reconnect = MODULE.get(AutoReconnect.class);
+        handleDisconnectEvent(event, reconnect == null ? null : reconnect.retryFor(event));
+    }
+
+    void handleDisconnectEvent(ClientDisconnectEvent event, AutoReconnect.@Nullable Retry retry) {
         var category = DisconnectReasonInfo.getDisconnectCategory(event.reason());
         if (!event.manualDisconnect() && restartNotificationsEnabled()) {
             restarts.disconnected(event.reason(), CONFIG.discord.restartDisconnectPattern);
         }
-        if (recordQuit(MANUAL_DISCONNECT_REASONS.contains(event.reason()) ? QuietQuit.MANUAL
-            : restarts.isRestartDisconnect(event.reason(), CONFIG.discord.restartDisconnectPattern) ? QuietQuit.RESTART : null)) {
+        boolean quiet = recordQuit(MANUAL_DISCONNECT_REASONS.contains(event.reason()) ? QuietQuit.MANUAL
+            : restarts.isRestartDisconnect(event.reason(), CONFIG.discord.restartDisconnectPattern) ? QuietQuit.RESTART : null);
+        if (retry != null && retry.stopped()) {
+            quietQuit = null;
+            var embed = Embed.builder()
+                .title(CONFIG.authentication.username + ": AutoReconnect stopped")
+                .description(retry.repeatedKicks()
+                    ? "2b2t rejected three consecutive logins for the same reason. Check priority status and the non-priority IP limit."
+                    : "Reached the retry limit (" + retry.attempts() + ").")
+                .addField("Last reason", event.reason(), false)
+                .addField("Resume", "Run `connect` to try again.", false)
+                .errorColor();
+            if (CONFIG.discord.mentionRoleOnDisconnect || (retry.repeatedKicks() && Proxy.getInstance().isPrio()
+                && CONFIG.client.extra.prioStatusChangeMention && CONFIG.discord.mentionRoleOnPrioUpdate)) {
+                sendEmbedMessage(notificationMention(), embed);
+            } else {
+                sendEmbedMessage(embed);
+            }
+            EXECUTOR.execute(this::updatePresence);
+            return;
+        }
+        if (quiet || (retry != null && retry.immediateKicks() > 1)) {
             EXECUTOR.execute(this::updatePresence);
             return;
         }

@@ -27,6 +27,7 @@ This is [EvModder](https://github.com/EvModder)'s personal fork of [ZenithProxy]
 - **AntiKick swing:** `antiKick idleAction swing` swings for an idle controlling player instead of kicking them.
 - **Main-channel chat relay:** The relay may share the main channel; replies to relayed chat whisper back.
 - **Quiet prio reconnects:** Optionally hide quit/rejoin notices for manual cycles and server restarts.
+- **AutoReconnect:** Enforces the retry limit and alerts after three matching immediate 2b2t kicks.
 - **Visual range:** Suppresses leave notices caused by our own logout.
 - **Spectator inventory:** Live, read-only account inventory, default on (`spectator inventory off` to hide).
 - **Spectator cats:** Attached heads, bundled pose updates, tight idle fit; self-cats hidden by default.

@@ -23,6 +23,8 @@ public class AutoReconnectCommand extends Command {
             .category(CommandCategory.MODULE)
             .description("""
              Automatically reconnects the bot when it is disconnected.
+             The retry limit resets on reaching queue or play.
+             Three consecutive immediate 2b2t kicks for the same reason also stop retries. Use `connect` to try again.
              """)
             .usageLines(
                 "on/off",
