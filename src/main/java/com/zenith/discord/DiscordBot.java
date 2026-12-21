@@ -648,18 +648,22 @@ public class DiscordBot {
         defaultEmbedDecoration(embed);
         if (isRunning()) {
             try {
+                var buttonIds = buttons.stream().map(ActionComponent::getCustomId).collect(Collectors.toSet());
                 channel.sendMessage(
                         new MessageCreateBuilder()
                             .setEmbeds(embed.toJDAEmbed())
                             .setContent(message)
                             .addComponents(ActionRow.of(buttons))
                             .build())
-                    .queue();
-                var buttonIds = buttons.stream().map(ActionComponent::getCustomId).collect(Collectors.toSet());
-                jda.listenOnce(ButtonInteractionEvent.class)
-                    .filter(e -> buttonIds.contains(e.getComponentId()))
-                    .timeout(timeout)
-                    .subscribe(eventConsumer);
+                    .queue(sent -> {
+                        long channelId = sent.getChannelIdLong();
+                        long messageId = sent.getIdLong();
+                        sent.getJDA().listenOnce(ButtonInteractionEvent.class)
+                            .filter(e -> e.getChannelIdLong() == channelId && e.getMessageIdLong() == messageId
+                                && buttonIds.contains(e.getComponentId()))
+                            .timeout(timeout)
+                            .subscribe(eventConsumer);
+                    });
             } catch (final Exception e) {
                 DISCORD_LOG.error("Failed sending embed message with buttons to discord", e);
             }
