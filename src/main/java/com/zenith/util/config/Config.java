@@ -987,6 +987,8 @@ public final class Config {
         public boolean manageNickname = false;
         public boolean manageDescription = false;
         public boolean managePresence = false;
+        public String statusChannelId = "";
+        public String statusMessageId = "";
         public boolean showNonWhitelistLoginIP = true;
         public int maxQueuedRequestsPerBucket = 100;
         public boolean isUpdating = false; // internal use for update command state persistence

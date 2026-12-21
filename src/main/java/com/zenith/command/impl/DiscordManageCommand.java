@@ -39,6 +39,9 @@ public class DiscordManageCommand extends Command {
             Description and presence publish account or server details on the public bot profile. Both default off.
             Disabling description updates does not erase an existing bio.
 
+            To share status across local proxies, set discord.statusChannelId and discord.statusMessageId
+            to an existing bot message in this server. Channel permissions determine who can see it.
+
             The relay is configured using the `chatRelay` command
             """)
             .usageLines(

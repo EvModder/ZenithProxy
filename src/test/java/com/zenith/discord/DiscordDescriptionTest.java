@@ -1,5 +1,7 @@
 package com.zenith.discord;
 
+import com.zenith.discord.SharedStatusMessage.Phase;
+import com.zenith.discord.SharedStatusMessage.Status;
 import com.zenith.util.config.Config;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.OnlineStatus;
@@ -10,9 +12,14 @@ import net.dv8tion.jda.api.requests.RestAction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -57,6 +64,34 @@ class DiscordDescriptionTest {
         bot.removeBotDescriptionLine();
         assertEquals(0, session.reads);
         assertEquals(0, session.writes);
+    }
+
+    @Test void sharedStatusKeepsDistinctRowsAndExpiresStaleAccounts(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("state.json");
+        var edits = new ArrayList<Map<Phase, String>>();
+        var queue = new Status(Phase.QUEUED, "353 / 561", 27 * 3600 + 30 * 60 + 52);
+        SharedStatusMessage.publish(file, "Samuel", queue, 0, edits::add);
+        SharedStatusMessage.publish(file, "Sam", new Status(Phase.ONLINE, "online", 3603), 1, edits::add);
+        SharedStatusMessage.publish(file, "Samuel", queue, 2, edits::add);
+        assertEquals(2, edits.size());
+        var panels = SharedStatusMessage.panels(edits.getLast());
+        assertEquals("**Sam**: online - `01:00:03`", panels.getFirst().getDescription());
+        assertEquals("**Samuel**: 353 / 561 - `27:30:52`", panels.getLast().getDescription());
+        assertNotEquals(panels.getFirst().getColorRaw(), panels.getLast().getColorRaw());
+        SharedStatusMessage.publish(file, "Sam", new Status(Phase.OFFLINE, "offline", 5), 121_000, edits::add);
+        assertEquals(Map.of(Phase.OFFLINE, "**Sam**: offline - `00:00:05`"), edits.getLast());
+        SharedStatusMessage.publish(file, "Sam", null, 121_001, edits::add);
+        assertEquals(Map.of(Phase.OFFLINE, "No active proxies."), edits.getLast());
+    }
+
+    @Test void sharedStatusRetriesUnconfirmedEdits(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("state.json");
+        var edits = new ArrayList<Map<Phase, String>>();
+        var online = new Status(Phase.ONLINE, "online", 12);
+        assertThrows(IllegalStateException.class, () ->
+            SharedStatusMessage.publish(file, "Sam", online, 0, text -> { throw new IllegalStateException(); }));
+        SharedStatusMessage.publish(file, "Sam", online, 1, edits::add);
+        assertEquals(List.of(Map.of(Phase.ONLINE, "**Sam**: online - `00:00:12`")), edits);
     }
 
     @Test void delayedRestCallsNeverBlockOrAccumulate() throws Exception {

@@ -71,6 +71,7 @@ public class DiscordBot {
     private TextChannel mainChannel; // Null if not running
     private TextChannel relayChannel; // Null if not running or relay disabled
     private ScheduledFuture<?> presenceUpdateFuture;
+    private @Nullable SharedStatusMessage statusMessage;
     private final AtomicReference<JDA> descriptionUpdatePending = new AtomicReference<>();
     private static final DateTimeFormatter DESCRIPTION_TIME =
         DateTimeFormatter.ofPattern("MMM d HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
@@ -100,6 +101,7 @@ public class DiscordBot {
 
     public synchronized void start() {
         if (isRunning()) return;
+        stopStatusMessage();
         try {
             initializeJda();
         } catch (Throwable e) {
@@ -119,9 +121,21 @@ public class DiscordBot {
             this::tickPresence, 0L,
             51L, // discord rate limit
             TimeUnit.SECONDS);
+        if (!CONFIG.discord.statusChannelId.isBlank() && !CONFIG.discord.statusMessageId.isBlank()) {
+            statusMessage = new SharedStatusMessage(mainChannel.getGuild(), CONFIG.discord.statusChannelId,
+                CONFIG.discord.statusMessageId);
+        }
+    }
+
+    private void stopStatusMessage() {
+        if (statusMessage != null) {
+            statusMessage.close();
+            statusMessage = null;
+        }
     }
 
     public synchronized void stop(boolean clearQueue) {
+        stopStatusMessage();
         if (!isRunning()) return;
         if (presenceUpdateFuture != null) presenceUpdateFuture.cancel(true);
         try {
