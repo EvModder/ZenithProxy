@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Ftokei.kojix2.net%2Fbadge%2Fgithub%2Frfresh2%2FZenithProxy%2Flines" alt="Lines of Code"/>
 </p>
 
-ZenithProxy is a Minecraft bot that players can also log into and control ingame.<br>The bot can be controlled remotely through a Discord bot, a terminal, or ingame.<br>It's designed for use on [2b2t.org](https://www.2b2t.org/) but works on any MC server.
+ZenithProxy is a Minecraft bot that players can also log in to and control in-game.<br>Control it through Discord, a terminal, or in-game commands.<br>It's designed for use on [2b2t.org](https://www.2b2t.org/) but works on any MC server.
 
 This is [EvModder](https://github.com/EvModder)'s personal fork of [ZenithProxy](https://github.com/rfresh2/ZenithProxy) by [rfresh2](https://github.com/rfresh2). Not an official release.<br>For full usage, docs, license, and attribution details, see the [original README](https://github.com/rfresh2/ZenithProxy#readme).
 
@@ -14,25 +14,29 @@ This is [EvModder](https://github.com/EvModder)'s personal fork of [ZenithProxy]
 
 ## Changes in this fork
 
-- **Restart notices:** Initial/final-minute/restart alerts, shared per server/channel across local proxies.
-- **Discord privacy:** Public bio and activity updates are off by default.
-- **Discord notifications:** Account labels, less spam, optional command logging.
+### Discord
+
+- **Shared bot:** Use one bot for multiple accounts, with account labels on alerts.
+- **Live status:** Local proxies can share one message showing queue positions and elapsed times.
+- **Privacy:** Public bio and activity updates are off by default. Command logging is optional.
+- **Chat relay:** Reply to relayed chat in the main channel to whisper from the right account.
+- **Visual range:** Logging out no longer triggers false leave notices.
+- **Death notices:** One alert shows the cause and location of death.
+- **Replay notices:** Start/stop notices are off by default; uploads and failures remain visible.
+- **Pearl alerts:** When unattended, the proxy reports teleports linked to ender pearl damage.
+
+### Proxy and automation
+
+- **Periodic clicks:** Left- and right-click intervals can exceed 100 ticks.
 - **Player lists:** Add/remove replies say when a player was already listed or not listed.
-- **Periodic clicks:** Allows left/right click intervals above 100 ticks.
-- **Item selection:** Uses existing hotbar slots; prefers empty slots when moving items from inventory.
-- **Autofishing:** Reliable bite detection, two-attempt hooked-loot recovery, clearer warnings.
+- **Item selection:** Keeps hotbar items in place and prefers empty slots for inventory items.
+- **Autofishing:** Reliable bite detection, two tries to reel in hooked loot, and clearer warnings.
 - **AutoEat:** Uses offhand/hotbar food in place and restores the previous item after eating.
 - **Totem disconnect:** Checks pops and inventory updates without the one-second delay.
-- **Health disconnect:** Non-priority health logouts pause repeat checks until recovery or fresh damage.
-- **AntiKick swing:** `antiKick idleAction swing` swings for an idle controlling player instead of kicking them.
-- **Main-channel chat relay:** The relay may share the main channel; replies to relayed chat whisper back.
-- **Quiet prio reconnects:** Optionally hide quit/rejoin notices for manual cycles and server restarts.
+- **Non-priority accounts:** After a low-health logout, checks resume on recovery or new damage.
+- **AntiKick:** `antiKick idleAction swing` swings instead of kicking an idle controller.
 - **AutoReconnect:** Enforces the retry limit and alerts after three matching immediate 2b2t kicks.
-- **Visual range:** Suppresses leave notices caused by our own logout.
-- **Spectator inventory:** Live, read-only account inventory, default on (`spectator inventory off` to hide).
-- **Spectator cats:** Attached heads, bundled pose updates, tight idle fit; self-cats hidden by default.
-- **Death notices:** Combines death location and death message into one notification.
-- **Replay notices:** Start/stop notices default off; uploads and failures remain visible.
-- **Pearl alerts:** Teleports correlated with pearl damage, enabled while unattended.
+- **Spectator inventory:** Live, read-only inventory. Use `spectator inventory off` to hide it.
+- **Spectator cats:** Better head alignment and synced movement. Your own cat is hidden by default.
 
-To [rfresh2](https://github.com/rfresh2):<br>Feel free to copy anything here you like, or DM for a PR.
+To [rfresh2](https://github.com/rfresh2):<br>Feel free to copy anything you like or DM me for a PR.
