@@ -164,9 +164,7 @@ public class DiscordBot {
         JDABuilder builder = JDABuilder.createLight(
                 CONFIG.discord.token,
                 asList(GatewayIntent.MESSAGE_CONTENT, GatewayIntent.GUILD_MESSAGES))
-            .setActivity(Activity.customStatus("Disconnected"))
             .setRestConfig(new RestConfig().setMaxQueuedRequestsPerBucket(CONFIG.discord.maxQueuedRequestsPerBucket))
-            .setStatus(OnlineStatus.DO_NOT_DISTURB)
             .addEventListeners(new SimpleEventBusListener(jdaEventBus));
         this.jda = builder.build();
         try {
@@ -294,7 +292,7 @@ public class DiscordBot {
 
     public void setBotDescription(String description) {
         var client = jda;
-        if (client == null || !isRunning() || client.getStatus() == JDA.Status.SHUTTING_DOWN) return;
+        if (!CONFIG.discord.manageDescription || client == null || !isRunning() || client.getStatus() == JDA.Status.SHUTTING_DOWN) return;
         try {
             client.getApplicationManager().setDescription(description).queue(null, e -> {
                 DISCORD_LOG.warn("Failed updating bot's description: {}", e.getMessage());
@@ -335,7 +333,7 @@ public class DiscordBot {
             if (LAUNCH_CONFIG.auto_update) {
                 final AutoUpdater autoUpdater = Proxy.getInstance().getAutoUpdater();
                 if (autoUpdater.getUpdateAvailable() && ThreadLocalRandom.current().nextDouble() < 0.25) {
-                    jda.getPresence().setPresence(
+                    setPresence(
                         Proxy.getInstance().isConnected()
                             ? Proxy.getInstance().isInQueue() || MODULE.get(AutoReconnect.class).autoReconnectIsInProgress()
                                 ? OnlineStatus.IDLE
@@ -346,18 +344,18 @@ public class DiscordBot {
                 }
             }
             if (MODULE.get(AutoReconnect.class).autoReconnectIsInProgress()) {
-                jda.getPresence().setPresence(OnlineStatus.IDLE, Activity.customStatus("AutoReconnecting..."));
+                setPresence(OnlineStatus.IDLE, Activity.customStatus("AutoReconnecting..."));
                 return;
             }
             if (Proxy.getInstance().isInQueue()) {
-                jda.getPresence().setPresence(OnlineStatus.IDLE, Activity.customStatus(Queue.queuePositionStr()));
+                setPresence(OnlineStatus.IDLE, Activity.customStatus(Queue.queuePositionStr()));
             } else if (Proxy.getInstance().isConnected()) {
-                jda.getPresence().setPresence(
+                setPresence(
                     OnlineStatus.ONLINE,
                     Activity.customStatus((Proxy.getInstance().isOn2b2t() ? "2b2t" : CONFIG.client.server.address)
                                               + " [" + Proxy.getInstance().getOnlineTimeString() + "]"));
             } else {
-                jda.getPresence().setPresence(OnlineStatus.DO_NOT_DISTURB, Activity.customStatus("Disconnected"));
+                setPresence(OnlineStatus.DO_NOT_DISTURB, Activity.customStatus("Disconnected"));
             }
             updateBotDescription(descriptionStatus());
         } catch (final Throwable e) {
@@ -366,8 +364,13 @@ public class DiscordBot {
         }
     }
 
-    public void setPresence(final OnlineStatus onlineStatus, final Activity activity) {
-        if (!isRunning()) return;
+    public synchronized void setManagePresence(boolean enabled) {
+        CONFIG.discord.managePresence = enabled;
+        if (!enabled && isRunning()) jda.getPresence().setPresence(OnlineStatus.ONLINE, null);
+    }
+
+    public synchronized void setPresence(final OnlineStatus onlineStatus, final Activity activity) {
+        if (!CONFIG.discord.managePresence || !isRunning()) return;
         jda.getPresence().setPresence(onlineStatus, activity);
     }
 

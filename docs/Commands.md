@@ -518,6 +518,12 @@ Manages the Discord bot's configuration.
 
 
 
+Description and presence publish account or server details on the public bot profile. Both default off.
+
+Disabling description updates does not erase an existing bio.
+
+
+
 The relay is configured using the `chatRelay` command
 
 **Usage**

@@ -36,6 +36,9 @@ public class DiscordManageCommand extends Command {
             .description("""
             Manages the Discord bot's configuration.
 
+            Description and presence publish account or server details on the public bot profile. Both default off.
+            Disabling description updates does not erase an existing bio.
+
             The relay is configured using the `chatRelay` command
             """)
             .usageLines(
@@ -186,7 +189,7 @@ public class DiscordManageCommand extends Command {
                     .title("Manage Description " + toggleStrCaps(CONFIG.discord.manageDescription));
             })))
             .then(literal("managePresence").then(argument("toggle", toggle()).executes(c -> {
-                CONFIG.discord.managePresence = getToggle(c, "toggle");
+                DISCORD.setManagePresence(getToggle(c, "toggle"));
                 c.getSource().getEmbed()
                     .title("Manage Presence " + toggleStrCaps(CONFIG.discord.managePresence));
             })))

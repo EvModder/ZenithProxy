@@ -1,6 +1,9 @@
 package com.zenith.discord;
 
+import com.zenith.util.config.Config;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.OnlineStatus;
+import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.entities.ApplicationInfo;
 import net.dv8tion.jda.api.managers.ApplicationManager;
 import net.dv8tion.jda.api.requests.RestAction;
@@ -21,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DiscordDescriptionTest {
     private final DiscordBot bot = new DiscordBot();
     private final boolean previousManageDescription = CONFIG.discord.manageDescription;
+    private final boolean previousManagePresence = CONFIG.discord.managePresence;
     private final boolean previousManageNickname = CONFIG.discord.manageNickname;
     private final String previousUsername = CONFIG.authentication.username;
 
@@ -32,9 +36,27 @@ class DiscordDescriptionTest {
 
     @AfterEach void restore() {
         CONFIG.discord.manageDescription = previousManageDescription;
+        CONFIG.discord.managePresence = previousManagePresence;
         CONFIG.discord.manageNickname = previousManageNickname;
         CONFIG.authentication.username = previousUsername;
         EVENT_BUS.unsubscribe(bot);
+    }
+
+    @Test void profileUpdatesAreOptIn() throws Exception {
+        var defaults = new Config.Discord();
+        assertFalse(defaults.manageDescription);
+        assertFalse(defaults.managePresence);
+        CONFIG.discord.manageDescription = defaults.manageDescription;
+        CONFIG.discord.managePresence = defaults.managePresence;
+        var session = new Session();
+        use(session);
+        bot.tickPresence();
+        bot.setPresence(OnlineStatus.IDLE, Activity.customStatus("Queue"));
+        bot.setBotDescription("Account status");
+        update();
+        bot.removeBotDescriptionLine();
+        assertEquals(0, session.reads);
+        assertEquals(0, session.writes);
     }
 
     @Test void delayedRestCallsNeverBlockOrAccumulate() throws Exception {

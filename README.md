@@ -15,7 +15,7 @@ This is [EvModder](https://github.com/EvModder)'s personal fork of [ZenithProxy]
 ## Changes in this fork
 
 - **Restart notices:** Initial/final-minute/restart alerts, shared per server/channel across local proxies.
-- **Discord presence:** Shared bot descriptions, nonblocking updates, fewer timestamps.
+- **Discord privacy:** Public bio and activity updates are off by default.
 - **Discord notifications:** Account labels, less spam, optional command logging.
 - **Player lists:** Add/remove replies say when a player was already listed or not listed.
 - **Periodic clicks:** Allows left/right click intervals above 100 ticks.
